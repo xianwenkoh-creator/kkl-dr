@@ -27,6 +27,17 @@ It runs in the browser. The drawing is opened from the QS's own computer and is 
    - **Trace area / Trace length** — click the corners, snapping to the drawing's own corners. This
      is the fallback for scanned sheets and for outlines the drawing does not close.
    - **Count** — click each one, or count a tag written on the sheet (`PC2`, `MH*`).
+   - **Found on sheet** — when a sheet opens, the tool scans it once and lists what is on it, so the
+     QS confirms rather than hunts: repeated outlines with the mark beside them (PC1 × 12,
+     1.50 x 1.50), round ones as Ø, line types with their total length and the note next to them
+     (`600 x 600 U-DRAIN (D1)` — 207.00 m), and labels that are not on an outline. Schedule rows on
+     the sheet (`PC1 | 1500 x 1500 x 1000 | 12`) are read, and a warning shows where the plan and the
+     labels or the schedule disagree ("schedule says 12 nos, 11 found on plan"). Click a line to
+     light it up on the drawing; **Take as** nr / m² / m³ / m puts it in the dims list with the item
+     set in panel 3, or under its mark when no item name is set.
+   - **Keys** — `S` pick shape, `R` pick run, `A` trace area, `L` trace length, `C` count, `P` pan,
+     `F` found on sheet, `D` dims list, `Enter` finish, `Esc` cancel, `Del` delete the selected row,
+     `Ctrl+Z` undo the last add, delete or edit.
 5. **Dims list** — one row per measurement: nos, L, W, D, working space, slope, area, factor,
    quantity. Every cell can be edited; a row can be copied to carry the same dims into another item
    (the blinding under the same pile caps). A missing dimension shows the row as incomplete rather
@@ -97,6 +108,9 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
 - **Several scales on one sheet**: the scale applies to the whole page view. Set the scale for the
   view being measured; a scale change offers to re-measure the rows already taken on that sheet.
 - **Pick shape needs a closed outline** in one pen. Where a plan is drawn as loose lines, trace it.
+- **Found on sheet** groups outlines by pen and shape. Hatching, title blocks and frames can appear
+  too (tick the box to see everything; untick to keep to marked items and noted lines). A line type
+  is one pen: if two drain sizes share a pen, take them with Pick run instead.
 - **Tag count** counts text. A tag that also appears in a schedule or legend is counted there too;
   alt-click a marker to drop it.
 - **Levels in sections and profiles** are often drawn as graphics, not text, and cannot be picked;
@@ -108,4 +122,4 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
 `earthworks/measure.js` holds the geometry and arithmetic; `earthworks/pricing.js` the rate reading, matching and quotation lines. `npm test` in `earthworks/` runs it against
 `sample_takeoff.pdf`, a synthetic A1 foundation and external works plan with known quantities
 (pile caps batched in one path, rotated, and as a block; an L-shaped basement; a branching drain; a
-detail view at a second scale), against the open-cut hand figures above, and (`test/pricing.test.mjs`) against pasted quotation sheets, depth bands, rate matching and the worked-out backfill and disposal.
+detail view at a second scale), against the open-cut hand figures above, the found-on-sheet scan (every cap group, manholes, both drain runs and a cap removed from the plan being flagged), and (`test/pricing.test.mjs`) against pasted quotation sheets, depth bands, rate matching and the worked-out backfill and disposal.

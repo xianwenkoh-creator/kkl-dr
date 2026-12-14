@@ -180,3 +180,81 @@ export function scalesOnSheet(items) {
   const out = []; for (const it of items) { const re = /\b1\s*:\s*(\d{2,5})\b/g; let m; while ((m = re.exec(it.str || ""))) { const n = +m[1]; if (n >= 10 && n <= 20000) out.push({ scale: n, x: it.x, y: it.y, text: it.str.trim() }); } }
   const counts = {}; for (const o of out) counts[o.scale] = (counts[o.scale] || 0) + 1; return { all: out, distinct: Object.keys(counts).map(Number).sort((a, b) => a - b), counts };
 }
+
+// ---------- find items: scan a sheet once and list what is on it ----------
+/** Mark-like labels on drawings: PC1, MH12, SP3A, D1. Returns {tag, prefix} or null. */
+export function tagOf(str) { const s = String(str || "").trim().toUpperCase(); const m = /^([A-Z]{1,4})(\d{1,3}[A-Z]?)$/.exec(s); return m ? { tag: s, prefix: m[1] } : null; }
+/** Middle of a text item (PDF user space; the item's x, y is the start of its baseline). */
+export function textCentre(it) { const a = it.angle || 0, w = it.width || 0, h = it.height || it.size || 0; return [it.x + Math.cos(a) * w / 2 - Math.sin(a) * h / 2, it.y + Math.sin(a) * w / 2 + Math.cos(a) * h / 2]; }
+/**
+ * Schedule rows: a mark followed on the same line by a size and/or a number of nos ('PC1 | 1500 x 1500 x 1000 | SSL -0.300 | 12').
+ * Returns [{tag, item (index of the mark's text), size: [m...] | null, nos | null, cells: [text]}].
+ */
+export function scheduleRows(items) {
+  const out = []; const cells = items.map((it, i) => ({ i, it, c: textCentre(it), s: String(it.str || "").trim() })).filter(t => t.s);
+  for (const t of cells) {
+    const tg = tagOf(t.s); if (!tg) continue; const h = Math.max(t.it.size || 0, t.it.height || 0, 4);
+    const row = cells.filter(o => o !== t && Math.abs(o.c[1] - t.c[1]) < 0.6 * h && o.c[0] > t.c[0] && o.c[0] - t.c[0] < 60 * h).sort((a, b) => a.c[0] - b.c[0]);
+    if (!row.length || row.some(o => tagOf(o.s)?.prefix === tg.prefix)) continue;
+    const sz = row.map(o => parseSizeText(o.s)).find(p => p && p.dims.length >= 2) || null; const last = row[row.length - 1].s; const nos = /^\d{1,3}$/.test(last) && +last > 0 ? +last : null;
+    if (sz || (nos != null && row.length >= 2)) out.push({ tag: tg.tag, item: t.i, size: sz ? sz.dims : null, nos, cells: row.map(o => o.s) });
+  }
+  return out;
+}
+/**
+ * Everything worth taking off a sheet, found in one pass, for the QS to confirm rather than hunt for:
+ *  shapes — closed outlines grouped into identical copies (same pen, same shape, any rotation), with the label next to
+ *           them (PC1, MH3), their size, and checks against the labels and the schedule;
+ *  lines  — line work grouped by pen (colour / weight / dashed), with total length and the nearest note (e.g. '600 x 600 U-DRAIN');
+ *  tags   — every label on the sheet with how many times it appears outside the schedule.
+ * All lengths in page points; multiply by the sheet scale. opts: {minArea (pt², default 4), maxArea, tol (0.02), limit (60)}.
+ */
+export function findItems(index, items = [], opts = {}) {
+  const P = index.paths, tol = opts.tol ?? 0.02, minArea = opts.minArea ?? 4, maxArea = opts.maxArea ?? Infinity, limit = opts.limit ?? 60;
+  const close = (a, b) => Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b), 1e-9) + 0.05;
+  const sched = scheduleRows(items), schedItem = new Set(sched.map(s => s.item));
+  const labels = []; items.forEach((it, i) => { const tg = tagOf(it.str); if (tg && !schedItem.has(i)) labels.push({ i, ...tg, c: textCentre(it), h: Math.max(it.size || 0, it.height || 0, 4) }); });
+  // 1. identical closed outlines
+  const buckets = new Map(), groups = [];
+  P.forEach((p, pi) => {
+    if (!p.closed || p.pts.length < 3 || p.area < minArea || p.area > maxArea) return;
+    const key = p.pen.key + "|" + p.pts.length; let list = buckets.get(key); if (!list) buckets.set(key, list = []);
+    const s = shapeSignature(p); let g = list.find(g => close(g.sig.area, s.area) && close(g.sig.perim, s.perim) && g.sig.sides.every((v, i) => close(v, s.sides[i])));
+    if (!g) { g = { sig: s, ref: pi, pen: p.pen, members: [], cents: [] }; list.push(g); groups.push(g); }
+    const c = centroid(p.pts); if (g.cents.some(d => Math.hypot(d[0] - c[0], d[1] - c[1]) < 0.5)) return; g.members.push(pi); g.cents.push(c);
+  });
+  // label each copy: every mark goes to the copy whose centre is nearest, if it sits inside it or just beside it
+  const sizeOf = new Map(groups.map(g => [g, orientedSize(P[g.ref].pts)])); const memberOf = new Map(); groups.forEach(g => g.members.forEach((pi, k) => memberOf.set(pi, { g, c: g.cents[k] })));
+  const owner = new Map(), usedLabel = new Map();
+  for (const l of labels) { let best = null;
+    for (const pi of index.near(l.c[0], l.c[1], 40 + 2 * l.h)) { const m = memberOf.get(pi); if (!m) continue; const o = sizeOf.get(m.g), reach = o.L / 2 + 0.5 * o.W + 6 + l.h; const d = Math.hypot(l.c[0] - m.c[0], l.c[1] - m.c[1]); if (d <= reach && (!best || d < best.d)) best = { d, pi }; }
+    if (best && best.d < (owner.get(best.pi)?.d ?? Infinity)) owner.set(best.pi, { d: best.d, l }); }
+  const shapes = groups.map(g => {
+    const R = P[g.ref], o = sizeOf.get(g);
+    const tags = g.members.map(pi => owner.get(pi)?.l || null);
+    const counts = {}; for (const t of tags) if (t) counts[t.prefix] = (counts[t.prefix] || 0) + 1;
+    const prefix = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || null; const names = [...new Set(tags.filter(t => t && t.prefix === prefix).map(t => t.tag))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const n = R.pts.length, area = R.area; const shape = n === 4 && Math.abs(o.L * o.W - area) <= 0.01 * area ? "rect" : n >= 12 && Math.abs(area - Math.PI * o.L * o.L / 4) <= 0.04 * area && o.L - o.W <= 0.04 * o.L ? "circle" : "outline";
+    const dia = shape === "circle" ? 2 * Math.max(...R.pts.map(q => dist(q, centroid(R.pts)))) : 0; // vertices sit on the circle; across flats reads short
+    return { kind: "shape", ref: g.ref, members: g.members, count: g.members.length, pen: g.pen, shape, L: dia || o.L, W: dia || o.W, area, perim: g.sig.perim, prefix, names, label: names.length === 1 ? names[0] : names.length ? `${prefix} (${names[0]}–${names[names.length - 1]})` : "", tagged: tags.filter(t => t && t.prefix === prefix).length, labelItems: tags.map(t => t ? t.i : -1), checks: [] };
+  });
+  // checks: labels on the sheet, and the schedule, against the outlines found
+  for (const s of shapes) {
+    if (!s.prefix) continue; for (const i of s.labelItems) if (i >= 0) usedLabel.set(i, (usedLabel.get(i) || 0) + 1);
+    const onSheet = labels.filter(l => s.names.length === 1 ? l.tag === s.names[0] : l.prefix === s.prefix).length;
+    if (s.count > 1 && s.tagged < s.count) s.checks.push(`${s.count - s.tagged} of ${s.count} have no ${s.prefix} label beside them`);
+    if (onSheet !== s.tagged && s.names.length === 1) s.checks.push(`${onSheet} ${s.label} labels on the sheet but ${s.tagged} labelled outlines — check for one drawn differently or missing`);
+    const row = s.names.length === 1 ? sched.find(r => r.tag === s.names[0]) : null;
+    if (row) { s.schedule = row; if (row.nos != null && row.nos !== s.count) s.checks.push(`schedule says ${row.nos} nos, ${s.count} found on plan`); }
+  }
+  shapes.sort((a, b) => (b.prefix ? 1 : 0) - (a.prefix ? 1 : 0) || b.count - a.count || b.area - a.area);
+  // 2. line work by pen, with the nearest note
+  const pens = new Map();
+  P.forEach((p, pi) => { if (p.closed || p.pts.length < 2) return; const len = p.length || polylineLength(p.pts); if (len < 1) return; let e = pens.get(p.pen.key); if (!e) pens.set(p.pen.key, e = { kind: "line", pen: p.pen, paths: [], length: 0, note: null }); e.paths.push(pi); e.length += len; });
+  items.forEach((it, i) => { const s = String(it.str || "").trim(); if (s.length < 3 || tagOf(s) || !/[A-Za-z]/.test(s)) return; const c = textCentre(it), r = Math.max(it.size || 0, 4) * 4; for (const pi of index.near(c[0], c[1], r)) { const p = P[pi]; if (p.closed) continue; const e = pens.get(p.pen.key); if (!e) continue; for (let k = 0; k + 1 < p.pts.length; k++) { const d = pointSeg(c[0], c[1], p.pts[k], p.pts[k + 1]).d - (it.width || 0) / 2; if (d <= r && (!e.note || d < e.note.d)) e.note = { d, text: s, item: i }; } } });
+  const lines = [...pens.values()].map(e => ({ ...e, size: e.note ? parseSizeText(e.note.text) : null, note: e.note ? e.note.text : "", tag: e.note ? (/\(([A-Z]{1,4}\d{1,3}[A-Z]?)\)/.exec(e.note.text) || [])[1] || "" : "" })).sort((a, b) => b.length - a.length);
+  // 3. labels
+  const tagMap = new Map(); for (const l of labels) { let e = tagMap.get(l.tag); if (!e) tagMap.set(l.tag, e = { kind: "tag", tag: l.tag, prefix: l.prefix, count: 0, items: [], onShapes: 0 }); e.count++; e.items.push(l.i); if (usedLabel.has(l.i)) e.onShapes++; }
+  const tags = [...tagMap.values()].map(t => ({ ...t, schedule: sched.find(r => r.tag === t.tag) || null })).sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
+  return { shapes: shapes.slice(0, limit), lines: lines.slice(0, limit), tags, schedule: sched };
+}

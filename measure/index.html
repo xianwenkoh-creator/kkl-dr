@@ -74,7 +74,7 @@
   .tabs button{border:0; border-right:1px solid var(--line); border-radius:0; background:transparent; font-size:12px; padding:5px 14px; color:var(--ink-soft);}
   .tabs button.on{background:var(--card); color:var(--accent-ink); box-shadow:inset 0 -2px 0 var(--accent);} .tabs .cnt{font-weight:400; font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; margin-left:4px;}
   .pane{flex:2 1 0; min-height:120px; overflow:auto; border:1.5px solid var(--ink); border-top:0; background:var(--card);}
-  .ptool{display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border-bottom:1px solid var(--line);} .ptool select{width:auto; min-height:26px; padding:2px 6px; font-size:12px;} .ptool .hint{margin:0;}
+  .ptool{display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border-bottom:1px solid var(--line);} .ptool select{width:auto; min-height:26px; padding:2px 6px; font-size:12px;} .ptool .hint{margin:0;} #findTbl tr.fsel td{background:#fff1e3;} #findTbl tr[data-k]{cursor:pointer;} #findTbl .grp td{background:#f4f1ea; font-weight:700; font-size:11px; letter-spacing:.04em;} #findTbl .warn{color:var(--bad); font-size:12px;} #findTbl .took{color:#2e7d4f; font-size:12px; white-space:nowrap;} .penln{display:inline-block; width:26px; height:0; border-top:3px solid; vertical-align:middle; margin-right:6px;} kbd{font:600 10px "Cascadia Mono",Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; padding:0 3px; background:var(--card);} .tools kbd{float:right; opacity:.7;}
   label.filebtn{display:inline-block; margin:0; font-size:11px; font-weight:600; color:var(--ink); border:1px solid var(--ink); border-radius:4px; padding:2px 6px; cursor:pointer; background:var(--card);}
   #rateTbl td.w-d input{min-width:320px;} #rateTbl td.w-c input{width:70px;} #rateTbl td.w-u select{width:72px;} #rateTbl td.w-r input{width:90px;}
   #quoteTbl tr.sec td{font-weight:700; background:var(--thead); padding:3px 6px;} #quoteTbl td.w-r input{width:96px;} #quoteTbl td.w-s select{min-width:220px; max-width:320px;} #quoteTbl td.desc{padding:3px 6px; min-width:260px;} #quoteTbl tr.nr td.amt{color:var(--bad);}
@@ -123,16 +123,16 @@
   <fieldset>
     <legend>4 · Measure</legend>
     <div class="tools">
-      <button data-mode="shape">Pick shape<small>click inside an outline</small></button>
-      <button data-mode="run">Pick run<small>click a drawn line</small></button>
-      <button data-mode="area">Trace area<small>click corners</small></button>
-      <button data-mode="length">Trace length<small>click along it</small></button>
-      <button data-mode="count">Count<small>click each one</small></button>
-      <button data-mode="pan" class="on">Pan / select<small>drag, wheel to zoom</small></button>
+      <button data-mode="shape">Pick shape <kbd>S</kbd><small>click inside an outline</small></button>
+      <button data-mode="run">Pick run <kbd>R</kbd><small>click a drawn line</small></button>
+      <button data-mode="area">Trace area <kbd>A</kbd><small>click corners</small></button>
+      <button data-mode="length">Trace length <kbd>L</kbd><small>click along it</small></button>
+      <button data-mode="count">Count <kbd>C</kbd><small>click each one</small></button>
+      <button data-mode="pan" class="on">Pan / select <kbd>P</kbd><small>drag, wheel to zoom</small></button>
     </div>
-    <div class="row" style="margin-top:7px"><label class="chk"><input type="checkbox" id="optSimilar" checked>all identical shapes</label><label class="chk"><input type="checkbox" id="optSnap" checked>snap</label><button class="tiny" id="finish" disabled>Finish (Enter)</button></div>
+    <div class="row" style="margin-top:7px"><label class="chk"><input type="checkbox" id="optSimilar" checked>all identical shapes</label><label class="chk"><input type="checkbox" id="optSnap" checked>snap</label><button class="tiny" id="finish" disabled>Finish (Enter)</button><button class="tiny" id="undo" disabled title="Undo the last add, delete or edit in the dims list">Undo (Ctrl+Z)</button></div>
     <div class="row" style="margin-top:7px"><input id="tagText" placeholder="count a tag: PC1, or MH* for MH1, MH2…"><button id="tagBtn">Count tag</button></div>
-    <p class="hint">Pick shape takes the smallest outline around the click; with “all identical shapes” it finds every copy on the sheet and enters the count. Pick run follows the joined lines of one pen and stops at a branch. Esc cancels, Backspace removes the last point.</p>
+    <p class="hint">Pick shape takes the smallest outline around the click; with “all identical shapes” it finds every copy on the sheet and enters the count. Pick run follows the joined lines of one pen and stops at a branch. Esc cancels, Backspace removes the last point. Keys: <kbd>S</kbd> <kbd>R</kbd> <kbd>A</kbd> <kbd>L</kbd> <kbd>C</kbd> <kbd>P</kbd> tools, <kbd>F</kbd> found on sheet, <kbd>D</kbd> dims list, <kbd>Del</kbd> deletes the selected row, <kbd>Ctrl+Z</kbd> undo.</p>
   </fieldset>
   <fieldset>
     <legend>5 · Totals</legend>
@@ -145,7 +145,11 @@
 <section class="view">
   <div class="toolbar"><button class="tiny" id="zoomOut">−</button><button class="tiny" id="zoomIn">+</button><button class="tiny" id="zoomFit">Fit</button><span class="xy" id="xy"></span><span class="mode" id="modeTag">PAN / SELECT</span></div>
   <div id="viewer" class="grab"><div id="sizer"><div id="inner"><canvas id="pg"></canvas><svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg></div></div><div id="empty">Load a drawing PDF to start, or press “Load sample sheet”.</div></div>
-  <div class="tabs" role="tablist"><button class="on" data-tab="dims" role="tab">Dims list</button><button data-tab="rates" role="tab">Rates<span class="cnt" id="rateCount"></span></button><button data-tab="quote" role="tab">Quotation<span class="cnt" id="quoteTotal"></span></button></div>
+  <div class="tabs" role="tablist"><button class="on" data-tab="dims" role="tab">Dims list</button><button data-tab="find" role="tab" title="Everything found on this sheet: repeated outlines, line types and labels (F)">Found on sheet<span class="cnt" id="findCount"></span></button><button data-tab="rates" role="tab">Rates<span class="cnt" id="rateCount"></span></button><button data-tab="quote" role="tab">Quotation<span class="cnt" id="quoteTotal"></span></button></div>
+  <div id="findPane" class="pane" hidden>
+    <div class="ptool"><span class="hint">What this sheet's own line work and labels show, found when the sheet opened. Click a line here to light it up on the drawing. <b>Take</b> puts it in the dims list with the item set in panel 3 (name, width, depth, working space); with no item name set, the mark or note is used.</span><label class="chk"><input type="checkbox" id="fAll">also single outlines, unnamed line types and labels already on outlines</label></div>
+    <table id="findTbl"><thead><tr><th>Found</th><th class="num">Nos</th><th>Size / length</th><th>Schedule / note</th><th>Check</th><th>Take as</th></tr></thead><tbody></tbody></table>
+  </div>
   <div id="ratesPane" class="pane" hidden>
     <div class="ptool"><button class="tiny" id="ratesPaste">Paste rates</button><label class="filebtn" title="A rate list, or a past quotation: the sheet with Description and Rate columns is read">Open rate list or past quotation<input type="file" id="ratesFile" accept=".xlsx,.xls,.xlsm,.csv,.txt" hidden></label><button class="tiny" id="ratesAdd">Add rate</button><button class="tiny" id="ratesExample">Example rates</button><button class="tiny" id="ratesCsv">Save rates (CSV)</button><button class="tiny" id="ratesClear">Clear</button>
       <span class="hint">Rates stay in this browser and in your saved project file; they are not uploaded anywhere. A rate written for a depth band (“n.e. 1.5m deep”, “1.5–3.0m deep”) is used for rows of that depth.</span></div>
@@ -171,7 +175,7 @@ import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38
 import { pageTextItems, pageGeometry } from "../earthworks/pdfgeom.js";
 import { parseSpotLevels, scaleFromDeclared, toCSV } from "../earthworks/engine.js";
 import { normUnit, depthBand, bandLabel, parseRates, buildQuote, isEarthworkRow, EXAMPLE_RATES } from "../earthworks/pricing.js";
-import { buildIndex, snap, shapeAt, pathNear, runFrom, similarShapes, orientedSize, polylineLength, ringArea, centroid, rowQty, rowFormula, abstract, scalesOnSheet, parseSizeText, calcCell, cutParts } from "../earthworks/measure.js";
+import { buildIndex, snap, shapeAt, pathNear, runFrom, similarShapes, orientedSize, polylineLength, ringArea, centroid, rowQty, rowFormula, abstract, scalesOnSheet, parseSizeText, calcCell, cutParts, findItems } from "../earthworks/measure.js";
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 // Messages and questions are drawn in the page: browser alert/confirm boxes and direct downloads are blocked where the tool runs embedded.
@@ -203,6 +207,7 @@ async function loadPage(no) {
   $("#empty").hidden = true; await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
   state.items = await pageTextItems(page); state.geom = await pageGeometry(page, pdfjsLib.OPS); state.index = buildIndex(state.geom.paths);
   state.levels = parseSpotLevels(state.items, { min: -60, max: 300 }); state.pageArea = base.width * base.height;
+  state.found = findItems(state.index, state.items, { maxArea: state.pageArea * 0.6 }); state.findSel = null; state.taken = {};
   const closed = state.geom.paths.filter(p => p.closed).length;
   $("#geoStat").innerHTML = state.geom.paths.length ? `<b>${state.geom.paths.length.toLocaleString()}</b> lines · <b>${closed.toLocaleString()}</b> outlines · ${state.items.length.toLocaleString()} texts` : `<b style="color:var(--bad)">no line work: scanned sheet, trace only</b>`;
   if (!state.pageDwg[no]) { const hit = state.items.map(i => i.str).join(" ").match(/(?:DRAWING|DWG)\.?\s*(?:NO|NUMBER)\.?\s*:?\s*([A-Z0-9][A-Z0-9_\-\/\.]{2,40})(?:\s+REV(?:ISION)?\.?\s*:?\s*([A-Z0-9]{1,3})\b)?/i); state.pageDwg[no] = hit ? hit[1] + (hit[2] ? " Rev " + hit[2] : "") : ""; }
@@ -246,7 +251,17 @@ const MODE_TEXT = { pan: "PAN / SELECT", shape: "PICK SHAPE: click inside an out
 function setMode(m) { state.mode = m; state.draft = []; $("#modeTag").textContent = MODE_TEXT[m]; $$(".tools button").forEach(b => b.classList.toggle("on", b.dataset.mode === m)); $("#viewer").className = m === "pan" ? "grab" : "cross"; $("#finish").disabled = !["area", "length", "count"].includes(m); $("#live").hidden = true; draw(); }
 $$(".tools button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("#finish").addEventListener("click", finishDraft);
-document.addEventListener("keydown", e => { if (e.target.matches("input,select,textarea")) return; if (e.key === "Escape") { state.draft = []; state.calib = []; setMode("pan"); } else if (e.key === "Enter") finishDraft(); else if (e.key === "Backspace" && state.draft.length) { state.draft.pop(); draw(); } });
+const KEYS = { s: "shape", r: "run", a: "area", l: "length", c: "count", p: "pan" };
+document.addEventListener("keydown", e => { if (e.target.matches("input,select,textarea") || !$("#ask").hidden) return; const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape") { state.draft = []; state.calib = []; setMode("pan"); } else if (e.key === "Enter") finishDraft(); else if (e.key === "Backspace" && state.draft.length) { e.preventDefault(); state.draft.pop(); draw(); }
+  else if (e.key === "Delete" && state.sel != null) { const id = state.sel; if (state.rows.some(r => r.id === id)) { checkpoint(); state.rows = state.rows.filter(r => r.id !== id); state.sel = null; renderRows(); draw(); saveLocal(); status(); say(`Row ${id} deleted. Ctrl+Z brings it back.`, 4000); } }
+  else if (KEYS[k] && state.vp) setMode(KEYS[k]); else if (k === "f") showTab("find"); else if (k === "d") showTab("dims"); });
+// ---------- undo: the dims list as it was before each add, delete or edit ----------
+const undoStack = [];
+function checkpoint() { undoStack.push(JSON.stringify({ rows: state.rows, nextId: state.nextId, sel: state.sel })); if (undoStack.length > 80) undoStack.shift(); $("#undo").disabled = false; }
+function undo() { const s = undoStack.pop(); $("#undo").disabled = !undoStack.length; if (!s) { say("Nothing to undo.", 2500); return; } const o = JSON.parse(s); state.rows = o.rows; state.nextId = o.nextId; state.sel = o.sel; renderRows(); draw(); saveLocal(); status(); say("Undone.", 2000); }
+$("#undo").addEventListener("click", undo);
 function eventPoint(e) { const r = $("#inner").getBoundingClientRect(); const [x, y] = toPdf((e.clientX - r.left) / state.zoom, (e.clientY - r.top) / state.zoom); return [x, y]; }
 function snapped(p) { if (!$("#optSnap").checked || !state.index) return p; const s = snap(state.index, p[0], p[1], 7 / (state.zoom * state.rs)); return [s.x, s.y]; }
 // ---------- the item template ----------
@@ -263,6 +278,7 @@ function needScale() { if (state.mPerPt) return true; say("Set the scale first (
 /** Put a typed dimension on a row: the value, and the build-up when it was typed as arithmetic. False when the text is not a number. */
 function setDim(row, f, text) { const fx = row.fx || (row.fx = {}); if (String(text ?? "").trim() === "") { row[f] = ""; delete fx[f]; return true; } const c = calcCell(text); if (!c) return false; row[f] = c.value; if (c.expr) fx[f] = c.expr; else delete fx[f]; return true; }
 function addRow(part, geo) {
+  checkpoint();
   const t = tmpl(); const row = { id: state.nextId++, section: t.section, client: t.client, item: t.item || "(unnamed item)", desc: "", basis: "MEASURED", working: "", dwg: state.pageDwg[state.pageNo] || "", unit: t.unit, nos: "", L: "", W: "", D: "", ws: "", slope: "", area: "", factor: "", deduct: t.deduct, file: state.file, page: state.pageNo, scale: Math.round(state.mPerPt / scaleFromDeclared(1)), scaleSrc: state.scaleSrc, mPerPt: state.mPerPt, geo, ...part };
   if (row.unit === "m3" || row.unit === "m2") { if (t.ws) row.ws = t.ws; if (t.slope && row.unit === "m3") row.slope = t.slope; }
   setDim(row, "factor", t.factor); if (VOL(row.unit) && row.D === "") setDim(row, "D", t.D); if ((row.unit === "m2" || VOL(row.unit)) && row.area === "" && row.W === "") setDim(row, "W", t.W);
@@ -284,7 +300,7 @@ function finishDraft() {
 }
 $("#inner").addEventListener("click", e => {
   if (!state.vp || (drag && drag.moved)) return; const raw = eventPoint(e), P = state.geom.paths;
-  if (state.mode === "pan") { const el = e.target.closest("[data-row]"); if (el) { const id = +el.dataset.row; if (e.altKey && el.dataset.pt != null) { const row = state.rows.find(r => r.id === id); const g = row.geo.find(q => q.kind === "pts"); if (g) { g.pts.splice(+el.dataset.pt, 1); row.nos = g.pts.length; row.working = (row.working || "").replace(/;? ?\d+ kept after review$/, "") + `; ${g.pts.length} kept after review`; renderRows(); draw(); saveLocal(); } } else select(id); } return; }
+  if (state.mode === "pan") { const el = e.target.closest("[data-row]"); if (el) { const id = +el.dataset.row; if (e.altKey && el.dataset.pt != null) { checkpoint(); const row = state.rows.find(r => r.id === id); const g = row.geo.find(q => q.kind === "pts"); if (g) { g.pts.splice(+el.dataset.pt, 1); row.nos = g.pts.length; row.working = (row.working || "").replace(/;? ?\d+ kept after review$/, "") + `; ${g.pts.length} kept after review`; renderRows(); draw(); saveLocal(); } } else select(id); } return; }
   if (state.mode === "calib") { state.calib.push(snapped(raw)); if (state.calib.length === 2) { const dpt = Math.hypot(state.calib[1][0] - state.calib[0][0], state.calib[1][1] - state.calib[0][1]); const known = +$("#calibDist").value;
       if (known > 0) setScale(known / dpt, `set by two clicks over ${known} m`); else if (state.mPerPt) { const m = dpt * state.mPerPt; state.pageScales[state.pageNo] = { mPerPt: state.mPerPt, src: state.scaleSrc.replace(/, not yet checked$/, "") + ` · checked: measured ${fmt(m, 3)} m` }; setScale(state.mPerPt, state.pageScales[state.pageNo].src); say(`Measured ${fmt(m, 3)} m at the current scale. If the drawing says otherwise, type the true distance and click the two points again.`, 12000); }
       state.calib = []; setMode("pan"); } draw(); return; }
@@ -319,6 +335,7 @@ function draw() {
     const first = r.geo && r.geo[0]; if (first) { const [x, y] = toPx(first.kind === "pts" ? first.pts[0] : centroid(first.pts)); s += `<text x="${x}" y="${y}" font-size="${Math.max(11, state.vp.width / 190)}" font-weight="700" font-family="Segoe UI,Arial,sans-serif" fill="${c}" stroke="#fff" stroke-width="3" paint-order="stroke" text-anchor="middle" pointer-events="none">${r.id}</text>`; } }
   const d = state.draft; if (d.length) { const pts = d.map(q => toPx(q)); if (state.mode === "count") s += pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="#c85a10" fill-opacity=".5" stroke="#c85a10"/><text x="${p[0] + 9}" y="${p[1] - 6}" font-size="11" fill="#c85a10" font-weight="700">${i + 1}</text>`).join(""); else s += `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="${state.mode === "area" ? "rgba(200,90,16,.15)" : "none"}" stroke="#c85a10" stroke-width="2"/>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#c85a10"/>`).join(""); }
   if (state.calib.length) s += state.calib.map(q => { const [x, y] = toPx(q); return `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="#2e7d4f" stroke-width="2"/>`; }).join("");
+  s += foundOverlay();
   ov.innerHTML = s + `<g id="hover" pointer-events="none"></g>`;
 }
 function select(id) { state.sel = id; renderRows(); draw(); const r = state.rows.find(q => q.id === id); if (r && r.page !== state.pageNo && r.file === state.file) loadPage(r.page); }
@@ -330,13 +347,13 @@ function renderRows() {
   tb.innerHTML = state.rows.map(r => { const q = rowQty(r); return `<tr data-id="${r.id}" class="${r.id === state.sel ? "sel" : ""}"><td class="pad"><span class="sw" style="background:${colourOf(r)}"></span>${r.id}</td>${cell(r, "section")}${cell(r, "client")}${cell(r, "item")}${cell(r, "desc")}${NUMF.map(f => cell(r, f, true)).join("")}<td class="qty ${q == null ? "bad" : ""}" title="${esc(qtyTip(r))}">${q == null ? "incomplete" : fmt(q)}</td><td><select data-f="unit">${["m3", "m2", "m", "nr", "t"].map(u => `<option${u === r.unit ? " selected" : ""}>${u}</option>`).join("")}</select></td><td class="pad"><input type="checkbox" data-f="deduct"${r.deduct ? " checked" : ""}></td><td><select data-f="basis">${["MEASURED", "WORKED OUT", "ASSUMED", "TO CONFIRM"].map(u => `<option${u === (r.basis || "MEASURED") ? " selected" : ""}>${u}</option>`).join("")}</select></td><td class="pad" title="${esc(r.file)} · ${esc(r.scaleSrc)}&#10;${esc(r.working || "")}">${esc(r.dwg || "p" + r.page)} · 1:${r.scale}</td><td class="act"><button class="tiny" data-del="${r.id}" title="Delete row">✕</button> <button class="tiny" data-dup="${r.id}" title="Copy as a new row without geometry (same dims for another item)">⧉</button></td></tr>`; }).join("") || `<tr><td class="pad hint" colspan="17">Rows appear here as you measure. Every cell can be edited; the quantity follows the unit: nr = nos, m = nos × L, m² = nos × (area or L × W), m³ = that × D, t = m³ with the density as factor; all × factor.</td></tr>`;
   tb.querySelectorAll("tr[data-id]").forEach(tr => { const id = +tr.dataset.id, row = state.rows.find(r => r.id === id);
     tr.addEventListener("focusin", () => { if (state.sel !== id) { state.sel = id; $$("#rows tr.sel").forEach(x => x.classList.remove("sel")); tr.classList.add("sel"); draw(); } });
-    tr.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; if (NUMF.includes(f)) { if (!setDim(row, f, inp.value)) { say(`“${inp.value}” is not a number or a sum like 1.5+0.3.`); inp.value = row[f] ?? ""; return; } inp.value = row[f]; const x = row.fx && row.fx[f]; inp.classList.toggle("fx", !!x); inp.title = x ? "= " + x : ""; } else row[f] = f === "deduct" ? inp.checked : inp.value; const q = rowQty(row), td = tr.querySelector(".qty"); td.textContent = q == null ? "incomplete" : fmt(q); td.classList.toggle("bad", q == null); td.title = qtyTip(row); renderAbstract(); if (["section", "item"].includes(f)) draw(); saveLocal(); }));
-    tr.querySelector("[data-del]").addEventListener("click", () => { state.rows = state.rows.filter(r => r.id !== id); if (state.sel === id) state.sel = null; renderRows(); draw(); saveLocal(); });
-    tr.querySelector("[data-dup]").addEventListener("click", () => { const t = tmpl(); const c = { ...row, id: state.nextId++, geo: [], section: t.section || row.section, item: t.item && t.item !== row.item ? t.item : row.item + " (copy)", unit: t.unit, client: t.client || row.client, deduct: t.deduct, basis: "WORKED OUT", desc: row.desc, working: `dimensions as row ${row.id}` }; c.fx = { ...(row.fx || {}) }; if (t.D !== "") setDim(c, "D", t.D); if (t.factor !== "") setDim(c, "factor", t.factor); state.rows.splice(state.rows.indexOf(row) + 1, 0, c); state.sel = c.id; renderRows(); saveLocal(); }); });
+    tr.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; checkpoint(); if (NUMF.includes(f)) { if (!setDim(row, f, inp.value)) { say(`“${inp.value}” is not a number or a sum like 1.5+0.3.`); inp.value = row[f] ?? ""; return; } inp.value = row[f]; const x = row.fx && row.fx[f]; inp.classList.toggle("fx", !!x); inp.title = x ? "= " + x : ""; } else row[f] = f === "deduct" ? inp.checked : inp.value; const q = rowQty(row), td = tr.querySelector(".qty"); td.textContent = q == null ? "incomplete" : fmt(q); td.classList.toggle("bad", q == null); td.title = qtyTip(row); renderAbstract(); if (["section", "item"].includes(f)) draw(); saveLocal(); }));
+    tr.querySelector("[data-del]").addEventListener("click", () => { checkpoint(); state.rows = state.rows.filter(r => r.id !== id); if (state.sel === id) state.sel = null; renderRows(); draw(); saveLocal(); });
+    tr.querySelector("[data-dup]").addEventListener("click", () => { checkpoint(); const t = tmpl(); const c = { ...row, id: state.nextId++, geo: [], section: t.section || row.section, item: t.item && t.item !== row.item ? t.item : row.item + " (copy)", unit: t.unit, client: t.client || row.client, deduct: t.deduct, basis: "WORKED OUT", desc: row.desc, working: `dimensions as row ${row.id}` }; c.fx = { ...(row.fx || {}) }; if (t.D !== "") setDim(c, "D", t.D); if (t.factor !== "") setDim(c, "factor", t.factor); state.rows.splice(state.rows.indexOf(row) + 1, 0, c); state.sel = c.id; renderRows(); saveLocal(); }); });
   renderAbstract();
 }
 function renderAbstract() {
-  renderQuote();
+  renderQuote(); status();
   const ab = abstract(state.rows); const has = state.rows.length > 0; $("#xlsx").disabled = $("#csv").disabled = !has; $("#png").disabled = !state.vp;
   $("#abs tbody").innerHTML = ab.map(a => `<tr><td class="pad"><span class="sw" style="background:${colourOf(a)}"></span>${esc(a.item)}${a.section ? `<br><span class="hint" style="margin:0">${esc(a.section)}</span>` : ""}</td><td class="qty ${a.incomplete ? "bad" : ""}">${fmt(a.qty)}${a.incomplete ? " +?" : ""}</td><td class="pad">${a.unit}</td></tr>`).join("") || `<tr><td class="pad hint" colspan="3">nothing measured yet</td></tr>`;
 }
@@ -415,7 +432,7 @@ function saveLocal() { try { if (state.file) localStorage.setItem("kkl_to_" + st
 $("#saveProj").addEventListener("click", () => { saveLocal(); download(base() + "_takeoff.json", JSON.stringify(project(), null, 1), "application/json"); });
 $("#loadProj").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const p = JSON.parse(await f.text()); if (state.file && p.file && p.file !== state.file && !(await ask(`This take-off was saved for ${p.file}. Apply it to ${state.file}?`, "Apply", "Cancel"))) { e.target.value = ""; return; } applyProject(p); e.target.value = ""; });
 window.addEventListener("beforeunload", saveLocal);
-function status() { $("#tstat").innerHTML = state.file ? `${esc(state.file)} p${state.pageNo} · ${state.mPerPt ? "1:" + Math.round(state.mPerPt / scaleFromDeclared(1)) : "scale not set"} · ${state.rows.length} row${state.rows.length === 1 ? "" : "s"}` : "no drawing loaded"; }
+function status() { renderFind(); $("#tstat").innerHTML = state.file ? `${esc(state.file)} p${state.pageNo} · ${state.mPerPt ? "1:" + Math.round(state.mPerPt / scaleFromDeclared(1)) : "scale not set"} · ${state.rows.length} row${state.rows.length === 1 ? "" : "s"}` : "no drawing loaded"; }
 // ---------- rates and quotation ----------
 const money = v => v == null ? "" : v.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const UNITS_R = ["m3", "m2", "m", "nr", "t", "item"];
@@ -450,7 +467,57 @@ function renderQuote() {
     tr.querySelector('[data-f="rateId"]').addEventListener("change", e => { const v = e.target.value; delete o().rate; if (v === "") delete o().rateId; else o().rateId = v === "__none" ? null : v; if (!Object.keys(o()).length) delete state.q.over[k]; saveQ(); renderQuote(); }); });
 }
 function syncQControls() { $("#qBackfill").checked = !!state.q.derive.backfill; $("#qDisposal").checked = !!state.q.derive.disposal; $("#qFormation").checked = !!state.q.derive.formation; $("#qFill").value = state.q.fill; $("#qRound").value = state.q.round; }
-function showTab(t) { state.tab = t; $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); $("#dims").hidden = t !== "dims"; $("#ratesPane").hidden = t !== "rates"; $("#quotePane").hidden = t !== "quote"; if (t === "rates") renderRates(); if (t === "quote") renderQuote(); }
+// ---------- found on sheet ----------
+const PREFIX_NAME = { PC: "Pile cap", MH: "Manhole", SP: "Sump pit", IC: "Inspection chamber", CP: "Catchpit", GT: "Grease trap", F: "Footing", PF: "Pad footing", GB: "Ground beam", C: "Column", RW: "Retaining wall" };
+function foundList() { const f = state.found; if (!f) return []; const all = $("#fAll").checked, out = [];
+  f.shapes.forEach((s, i) => { if (all || s.count > 1 || s.prefix) out.push({ key: "s" + i, s }); });
+  const grey = c => /^#(..)\1\1$/i.test(c); f.lines.forEach((l, i) => { if (all || (l.note && (l.size || l.tag || !grey(l.pen.rgb)))) out.push({ key: "l" + i, l }); });
+  const byP = new Map(); for (const t of f.tags) { if (!all && t.onShapes >= t.count) continue; const e = byP.get(t.prefix) || { prefix: t.prefix, tags: [], count: 0, items: [], schedule: null }; e.tags.push(t.tag); e.count += t.count; e.items.push(...t.items); if (t.schedule) e.schedule = e.schedule || t.schedule; byP.set(t.prefix, e); }
+  [...byP.values()].forEach((t, i) => out.push({ key: "t" + i, t })); return out; }
+function foundGeo(x) { const P = state.geom.paths; if (x.s) return x.s.members.map(i => ({ kind: "poly", pts: P[i].pts })); if (x.l) return x.l.paths.map(i => ({ kind: "line", pts: P[i].pts })); return [{ kind: "pts", pts: x.t.items.map(i => [state.items[i].x, state.items[i].y]) }]; }
+function foundOverlay() { const x = state.findSel && foundList().find(q => q.key === state.findSel); if (!x) return ""; const w = 3 / Math.min(1, state.zoom);
+  return foundGeo(x).map(g => g.kind === "pts" ? g.pts.map(q => { const [a, b] = toPx(q); return `<circle cx="${a}" cy="${b}" r="${11 * w / 3}" fill="none" stroke="#ff6a00" stroke-width="${w}" stroke-dasharray="${2 * w} ${w}" pointer-events="none"/>`; }).join("") : `<${g.kind === "poly" ? "polygon" : "polyline"} points="${g.pts.map(q => toPx(q).join(",")).join(" ")}" fill="none" stroke="#ff6a00" stroke-width="${g.kind === "poly" ? w : 2 * w}" stroke-opacity=".9" stroke-dasharray="${2.5 * w} ${1.3 * w}" pointer-events="none"/>`).join(""); }
+const penLine = pen => `<span class="penln" style="border-top-color:${pen.rgb};border-top-style:${pen.dashed ? "dashed" : "solid"}" title="${esc(pen.key)}"></span>`;
+function foundName(x) { const k = state.mPerPt;
+  if (x.s) { const s = x.s, dims = !k ? "" : s.shape === "circle" ? `Ø${fmt(s.L * k)}` : `${fmt(s.L * k)} x ${fmt(s.W * k)}`; const base = s.prefix ? (s.names.length === 1 ? s.names[0] : (PREFIX_NAME[s.prefix] || s.prefix) + "s") : s.shape === "circle" ? "Round outline" : "Outline"; return `${base}${dims ? " " + dims : ""}`; }
+  if (x.l) return x.l.note || "Line " + x.l.pen.key; return x.t.tags.length === 1 ? x.t.tags[0] : (PREFIX_NAME[x.t.prefix] || x.t.prefix) + "s"; }
+function renderFind() {
+  const tb = $("#findTbl tbody"), f = state.found; if (!tb) return;
+  if (!f) { tb.innerHTML = `<tr><td class="pad hint" colspan="6">Load a drawing: what is on it is listed here.</td></tr>`; $("#findCount").textContent = ""; return; }
+  const k = state.mPerPt, list = foundList(), m = v => k ? fmt(v * k) : "?", ids = new Set(state.rows.map(r => r.id)); $("#findCount").textContent = list.length ? "(" + list.length + ")" : "";
+  const took = key => { const t = (state.taken[key] || []).filter(id => ids.has(id)); return t.length ? `<span class="took">taken → ${t.map(id => "#" + id).join(", ")}</span>` : ""; };
+  const btn = (key, u, label) => `<button class="tiny" data-take="${key}" data-u="${u}">${label}</button>`; let html = "", last = "";
+  for (const x of list) { const grp = x.s ? "REPEATED OUTLINES" : x.l ? "LINE TYPES" : "LABELS NOT ON AN OUTLINE"; if (grp !== last) { html += `<tr class="grp"><td colspan="6">${grp}</td></tr>`; last = grp; }
+    let size = "", note = "", take = ""; const checks = [];
+    if (x.s) { const s = x.s; size = (s.shape === "circle" ? `Ø ${m(s.L)} m` : s.shape === "rect" ? `${m(s.L)} x ${m(s.W)} m` : `${m(s.L)} x ${m(s.W)} m overall`) + ` · ${k ? fmt(s.shape === "circle" ? Math.PI * (s.L * k) ** 2 / 4 : s.area * k * k) : "?"} m² each`; checks.push(...s.checks);
+      if (s.schedule) note = `schedule: ${s.schedule.size ? s.schedule.size.map(v => fmt(v * 1000, 0)).join(" x ") + " · " : ""}${s.schedule.nos ?? "?"} nos`; take = btn(x.key, "nr", "nr") + btn(x.key, "m2", "m²") + btn(x.key, "m3", "m³") + btn(x.key, "m", "m perim."); }
+    else if (x.l) { size = `${m(x.l.length)} m in ${x.l.paths.length} piece${x.l.paths.length === 1 ? "" : "s"}`; note = x.l.note && x.l.note !== foundName(x) ? x.l.note : x.l.note ? "(note beside the line)" : ""; take = btn(x.key, "m", "m") + btn(x.key, "m2", "m²") + btn(x.key, "m3", "m³"); }
+    else { size = x.t.tags.length > 1 ? x.t.tags.join(", ") : ""; if (x.t.schedule) { note = `schedule: ${x.t.schedule.nos ?? "?"} nos`; if (x.t.schedule.nos != null && x.t.tags.length === 1 && x.t.schedule.nos !== x.t.count) checks.push(`schedule says ${x.t.schedule.nos}, ${x.t.count} labels on plan`); } take = btn(x.key, "nr", "nr"); }
+    const nos = x.s ? x.s.count : x.t ? x.t.count : "";
+    html += `<tr data-k="${x.key}" class="${state.findSel === x.key ? "fsel" : ""}"><td class="pad">${x.s || x.l ? penLine((x.s || x.l).pen) : ""}<b>${esc(foundName(x))}</b></td><td class="num pad">${nos}</td><td class="pad">${esc(size)}</td><td class="pad">${esc(note)}</td><td class="pad">${checks.map(c => `<div class="warn">⚠ ${esc(c)}</div>`).join("")}</td><td class="pad" style="white-space:nowrap">${take} ${took(x.key)}</td></tr>`; }
+  tb.innerHTML = html || `<tr><td class="pad hint" colspan="6">${state.geom && state.geom.paths.length ? "No repeated outlines, named line types or labels found. Tick the box above to list everything." : "This sheet has no line work (a scan): trace it by hand."}</td></tr>`;
+  tb.querySelectorAll("tr[data-k]").forEach(tr => tr.addEventListener("click", e => { if (e.target.closest("button")) return; state.findSel = state.findSel === tr.dataset.k ? null : tr.dataset.k; $$("#findTbl tr.fsel").forEach(q => q.classList.remove("fsel")); if (state.findSel) tr.classList.add("fsel"); draw(); }));
+  tb.querySelectorAll("[data-take]").forEach(b => b.addEventListener("click", () => takeFound(b.dataset.take, b.dataset.u)));
+}
+$("#fAll").addEventListener("change", renderFind);
+/** Put a found item in the dims list, using the item template for everything but the unit (and the name, when none is set). */
+function takeFound(key, unit) {
+  const x = foundList().find(q => q.key === key); if (!x) return null; if (unit !== "nr" && !needScale()) return null;
+  const keepU = $("#tUnit").value, keepI = $("#tItem").value; if (!keepI.trim()) $("#tItem").value = foundName(x); $("#tUnit").value = unit; let row = null;
+  try {
+    if (x.s) { const s = x.s, P = state.geom.paths; const part = unit === "nr" ? { nos: s.count, working: "" } : shapeDims(P[s.ref].pts, s.count)(false);
+      if (s.shape === "circle" && (unit === "m2" || unit === "m3")) { const d = s.L * state.mPerPt; Object.assign(part, { area: r2(Math.PI * d * d / 4), P: r2(Math.PI * d), L: "", W: "", meas: "area", working: `circle Ø${r2(d)} m: area ${r2(Math.PI * d * d / 4)} m²` }); }
+      if (s.shape === "circle" && unit === "m") { const d = s.L * state.mPerPt; Object.assign(part, { L: r2(Math.PI * d), working: `circle Ø${r2(d)} m: circumference` }); }
+      const sch = s.schedule && s.schedule.size; if (unit === "m3" && tmpl().D === "" && sch && sch.length > 2) { part.D = sch[2]; part.desc = "D = thickness from the schedule: add blinding / working depth for excavation"; }
+      part.working = `found on the sheet: ${s.count} identical outline${s.count === 1 ? "" : "s"}${s.label ? " marked " + s.label : ""}${s.schedule && s.schedule.nos != null ? `, schedule ${s.schedule.nos} nos` : ""}${part.working ? "; " + part.working.replace(/; \d+ identical outlines found on the sheet$/, "") : ""}`;
+      row = addRow(part, foundGeo(x)); }
+    else if (x.l) { const part = lineDims(x.l.length, `line type ${x.l.pen.key}${x.l.note ? ` (“${x.l.note}”)` : ""}: ${x.l.paths.length} piece${x.l.paths.length === 1 ? "" : "s"} found on the sheet, total`); if (unit !== "m" && x.l.size && tmpl().W === "") part.W = x.l.size.dims[0]; row = addRow(part, foundGeo(x)); }
+    else row = addRow({ nos: x.t.count, desc: "alt-click a marker to drop one (schedule, legend)", working: `labels ${x.t.tags.join(", ")} found ${x.t.count} times on the sheet${x.t.schedule && x.t.schedule.nos != null ? `; schedule ${x.t.schedule.nos} nos` : ""}` }, foundGeo(x));
+  } finally { $("#tUnit").value = keepU; $("#tItem").value = keepI; }
+  if (row) { (state.taken[key] = state.taken[key] || []).push(row.id); renderFind(); const q = rowQty(row); say(`Row ${row.id}: ${row.item} — ${q == null ? "incomplete: add the missing dimension in the dims list" : fmt(q, row.unit === "nr" ? 0 : 2) + " " + row.unit}.`, 4000); }
+  return row;
+}
+function showTab(t) { state.tab = t; $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); $("#dims").hidden = t !== "dims"; $("#ratesPane").hidden = t !== "rates"; $("#quotePane").hidden = t !== "quote"; $("#findPane").hidden = t !== "find"; if (t === "find") renderFind(); if (t === "rates") renderRates(); if (t === "quote") renderQuote(); }
 $$(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 [["#qBackfill", "backfill"], ["#qDisposal", "disposal"], ["#qFormation", "formation"]].forEach(([sel, k]) => $(sel).addEventListener("change", e => { state.q.derive[k] = e.target.checked; saveQ(); renderQuote(); }));
 $("#qFill").addEventListener("change", e => { state.q.fill = e.target.value; saveQ(); renderQuote(); }); $("#qRound").addEventListener("change", e => { state.q.round = e.target.value; saveQ(); renderQuote(); });
@@ -473,7 +540,7 @@ $("#ratesClear").addEventListener("click", async () => { if (state.rates.length 
 try { const r = JSON.parse(localStorage.getItem("kkl_to_rates") || "[]"); if (Array.isArray(r)) state.rates = r; } catch (e) {}
 try { const q = JSON.parse(localStorage.getItem("kkl_to_quote") || "null"); if (q) state.q = { ...state.q, ...q, derive: { ...state.q.derive, ...(q.derive || {}) }, over: {} }; } catch (e) {} syncQControls();
 try { state.lib = JSON.parse(localStorage.getItem("kkl_to_lib") || "[]"); } catch (e) {} renderLib(); renderRows();
-window.__kt = { state, setMode, addRow, tmpl, project, applyProject, flatRows, setScale, loadPage, workbook: () => workbook(), showTab, setRates, quote: () => buildQuote(state.rows, state.rates, state.q) };
+window.__kt = { state, setMode, addRow, takeFound, foundList, undo, renderFind, tmpl, project, applyProject, flatRows, setScale, loadPage, workbook: () => workbook(), showTab, setRates, quote: () => buildQuote(state.rows, state.rates, state.q) };
 </script>
 </body>
 </html>

@@ -44,7 +44,10 @@ and is tested with `npm test` against two synthetic sheets with independent trut
 `measure/index.html` — the general measuring tool for the QS who works straight off the PDF: set the
 scale, name the item, then click. A click inside an outline takes its L x W or area from the
 drawing's own line work and can find every identical outline on the sheet; a click on a line follows
-the run; corners can be traced with snap on scanned sheets; tags can be counted. Each measurement is a
+the run; corners can be traced with snap on scanned sheets; tags can be counted. Each sheet is
+scanned when it opens and a "Found on sheet" list shows the repeated outlines with their marks and
+sizes, the line types with total lengths, and the labels, checked against the schedule, each ready to
+take with one click; keyboard shortcuts and undo keep the hands on the drawing. Each measurement is a
 row in a dims list (nos, L, W, D, working space, slope, area, factor) that the QS can edit. Open-cut
 rows are squared as net + working-space strip + slope wedge, the way the office's earthwork sheets
 do it. Output is an Excel workbook (QS-check register, dims with live formulas, earthwork sheet with

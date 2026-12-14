@@ -74,3 +74,18 @@ test("open cut: net + working-space strip + slope wedge, as on the QS earthwork 
   assert.equal(rowFormula(pit, cols, 5), '=IF(G5="",1,G5)*(IF(K5<>"",K5,H5*I5)*J5+(IF(T5<>"",T5,(H5+I5)*2)+4*U5)*U5*J5+0.5*J5*(IF(T5<>"",T5,(H5+I5)*2)+4*U5+4*(J5*V5+U5))*J5*V5)*IF(L5="",1,L5)');
   assert.equal(rowFormula({ unit: "m3", L: 2, W: 2, D: 1 }, cols, 5), '=IF(G5="",1,G5)*IF(K5<>"",K5,H5*I5)*J5*IF(L5="",1,L5)');
 });
+
+test("find items: one scan lists the repeated outlines with their marks and sizes, the drain runs, and checks counts", async () => {
+  const { findItems, tagOf, scheduleRows } = await import("../measure.js");
+  assert.deepEqual(tagOf(" pc12 "), { tag: "PC12", prefix: "PC" }); assert.equal(tagOf("S-101"), null); assert.equal(tagOf("15000"), null); assert.equal(tagOf("BASEMENT"), null);
+  assert.deepEqual(scheduleRows(items).map(r => [r.tag, r.nos, r.size]), [["PC1", 12, [1.5, 1.5, 1]], ["PC2", 8, [2.4, 1.5, 1.2]], ["PC3", 4, [3, 3, 1.5]]]);
+  const f = findItems(idx, items); const by = l => f.shapes.find(s => s.label === l);
+  for (const name of ["PC1", "PC2", "PC3"]) { const s = by(name); assert.ok(s, name); assert.equal(s.count, T[name].count, name + " count"); assert.equal(s.shape, "rect"); close(s.L * k, T[name].L, 0.01, name + " L"); close(s.W * k, T[name].W, 0.01, name + " W"); assert.deepEqual(s.checks, [], name + " checks"); assert.equal(s.schedule.nos, T[name].count); }
+  const mh = f.shapes.find(s => s.prefix === "MH"); assert.equal(mh.count, 5); assert.equal(mh.shape, "circle"); assert.deepEqual(mh.names, ["MH1", "MH2", "MH3", "MH4", "MH5"]); close(mh.L * k, 1.2, 0.005, "manhole dia");
+  assert.ok(f.shapes.some(s => Math.abs(s.area * k * k - T.basement.area_m2) < 0.5 && !s.label), "basement listed as a single outline, not labelled with a cap mark");
+  const d1 = f.lines.find(l => l.tag === "D1"), d2 = f.lines.find(l => l.tag === "D2"); close(d1.length * k, T.drain_D1.length_m, 0.05, "D1 total"); close(d2.length * k, T.drain_D2.length_m, 0.05, "D2 total"); assert.deepEqual(d1.size.dims, [0.6, 0.6]);
+  assert.equal(f.tags.find(t => t.tag === "PC1").count, 12, "schedule row not counted as a plan label");
+  // a cap missing from the plan is flagged against both the labels and the schedule
+  const pc1 = by("PC1"); const drop = pc1.members[3]; const paths2 = geom.paths.filter((_, i) => i !== drop); const g = findItems(buildIndex(paths2), items).shapes.find(s => s.label === "PC1");
+  assert.equal(g.count, 11); assert.ok(g.checks.some(c => /12 PC1 labels on the sheet but 11/.test(c)), g.checks.join("; ")); assert.ok(g.checks.some(c => /schedule says 12 nos, 11 found/.test(c)));
+});
