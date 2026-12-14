@@ -48,7 +48,11 @@ the run; corners can be traced with snap on scanned sheets; tags can be counted.
 row in a dims list (nos, L, W, D, working space, slope, area, factor) that the QS can edit. Open-cut
 rows are squared as net + working-space strip + slope wedge, the way the office's earthwork sheets
 do it. Output is an Excel workbook (QS-check register, dims with live formulas, earthwork sheet with
-backfill and disposal, abstract, drawing list) and the marked-up sheet. See `measure/README.md`.
+backfill and disposal, abstract, drawing list) and the marked-up sheet. A Rates tab takes the rate
+list (pasted, or read from a past quotation) and a Quotation tab prices the take-off: each item is
+matched to a rate, excavation is split by depth band, backfill and disposal are worked out from the
+excavation, and the QS can switch or type any rate. The quotation goes to Excel in the office layout
+with quantities linked to the dims. Rates never leave the browser. See `measure/README.md`.
 
 ## Takeoff system plan
 - `research/takeoff-system-plan.md` — the plan for reducing QS effort on takeoffs: a calculation

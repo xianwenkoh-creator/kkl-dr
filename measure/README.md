@@ -34,6 +34,33 @@ It runs in the browser. The drawing is opened from the QS's own computer and is 
 6. **Out** — Excel workbook, CSV, the sheet as a marked-up image (each measurement in its item
    colour with its reference), and a project file to carry on later.
 
+## Pricing: from take-off to quotation
+
+Two tabs beside the dims list turn the take-off into a priced quotation.
+
+- **Rates** — load the rate list once: paste rows from Excel (Description, Unit and Rate columns,
+  a code column optional), or open a rate list or a past quotation workbook (the sheet with
+  Description and Rate columns is found and read; headings and total lines are skipped). Rates are
+  kept in the browser and in the saved project file; they are never uploaded. A rate written for a
+  depth band (“n.e. 1.5m deep”, “1.5–3.0m deep”, “over 3m deep”) is recognised as such.
+- **Quotation** — every item in the dims list becomes a line, matched to a rate of the same unit by
+  the words they share (rarer words count more). Excavation rows are split by depth band using each
+  row's own depth, so pile caps 1.2 m deep and 2.4 m deep land on different rates without the QS
+  sorting them. Backfill, disposal and (optionally) formation trimming are worked out from the
+  excavation rows exactly as the Earthwork sheet squares them: backfill = excavation less the volume
+  the structure takes; disposal = excavation less backfill reused, or the whole excavation when the
+  backfill is imported. Quantities are rounded up to whole units by default, as on our quotations.
+- The QS stays in charge of every price: each line shows the rate it matched and can be switched to
+  another rate, set to no rate, or given a typed rate. Lines with no rate are marked NO RATE and
+  left out of the total. “Copy for Excel” puts the lines on the clipboard to paste into the
+  quotation workbook with its cover and T&C.
+- The Excel workbook gains a **Quotation** sheet in the office layout
+  (`Item | Description | Unit | Quantity | Rate (S$) | Amount (S$) | Remarks`). Each quantity is a
+  formula over the Dims rows it comes from (or the Earthwork sheet for backfill, disposal and
+  formation), so a change to a dim flows through to the amount.
+- “Example rates” loads a made-up list for trying the tool on the sample sheet. They are not KKL's
+  rates.
+
 ## Open cut, squared the way our earthwork sheets do it
 
 For an excavation row with a working space and/or a side slope, the dims stay net (as drawn) and the
@@ -58,6 +85,7 @@ pit 1.70 deep with 0.5 m working space at 1:1.5 gives 4.35 + 7.14 + 44.65 = 56.1
 | Dims | One line per measurement, squared by a live formula, with the drawing, page and scale it was measured at |
 | Earthwork | The open-cut rows in the earthwork-sheet layout: nos, area, perimeter, L, W, excavation depth, net volume; working-space centre line, strip, volume; slope offset, top centre line, factor 0.5, volume; structure volume, total excavation, backfill, disposal — all formulas |
 | Abstract | Totals by item (SUMIFS over Dims) |
+| Quotation | The priced lines in the office layout: quantities linked to Dims or Earthwork, rate, amount, remarks (rate used, NO RATE, incomplete rows), total |
 | Drawing list | Each sheet used, its drawing number, the scale used and whether it was checked |
 
 Quantities are bank volumes; no bulking is applied unless the QS types a factor.
@@ -77,7 +105,7 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
 
 ## Checks
 
-`earthworks/measure.js` holds the geometry and arithmetic. `npm test` in `earthworks/` runs it against
+`earthworks/measure.js` holds the geometry and arithmetic; `earthworks/pricing.js` the rate reading, matching and quotation lines. `npm test` in `earthworks/` runs it against
 `sample_takeoff.pdf`, a synthetic A1 foundation and external works plan with known quantities
 (pile caps batched in one path, rotated, and as a block; an L-shaped basement; a branching drain; a
-detail view at a second scale), and against the open-cut hand figures above.
+detail view at a second scale), against the open-cut hand figures above, and (`test/pricing.test.mjs`) against pasted quotation sheets, depth bands, rate matching and the worked-out backfill and disposal.

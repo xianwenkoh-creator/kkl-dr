@@ -70,6 +70,15 @@
   #pg{display:block; background:#fff;}
   #ov{position:absolute; left:0; top:0;}
   #dims{flex:2 1 0; min-height:120px; overflow:auto; border:1.5px solid var(--ink); border-top:0; background:var(--card);}
+  .tabs{display:flex; border:1.5px solid var(--ink); border-top:0; border-bottom:1px solid var(--line-strong); background:var(--thead); flex:0 0 auto;}
+  .tabs button{border:0; border-right:1px solid var(--line); border-radius:0; background:transparent; font-size:12px; padding:5px 14px; color:var(--ink-soft);}
+  .tabs button.on{background:var(--card); color:var(--accent-ink); box-shadow:inset 0 -2px 0 var(--accent);} .tabs .cnt{font-weight:400; font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; margin-left:4px;}
+  .pane{flex:2 1 0; min-height:120px; overflow:auto; border:1.5px solid var(--ink); border-top:0; background:var(--card);}
+  .ptool{display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border-bottom:1px solid var(--line);} .ptool select{width:auto; min-height:26px; padding:2px 6px; font-size:12px;} .ptool .hint{margin:0;}
+  label.filebtn{display:inline-block; margin:0; font-size:11px; font-weight:600; color:var(--ink); border:1px solid var(--ink); border-radius:4px; padding:2px 6px; cursor:pointer; background:var(--card);}
+  #rateTbl td.w-d input{min-width:320px;} #rateTbl td.w-c input{width:70px;} #rateTbl td.w-u select{width:72px;} #rateTbl td.w-r input{width:90px;}
+  #quoteTbl tr.sec td{font-weight:700; background:var(--thead); padding:3px 6px;} #quoteTbl td.w-r input{width:96px;} #quoteTbl td.w-s select{min-width:220px; max-width:320px;} #quoteTbl td.desc{padding:3px 6px; min-width:260px;} #quoteTbl tr.nr td.amt{color:var(--bad);}
+  #quoteTbl td.amt{font-family:"Cascadia Mono",Consolas,monospace; text-align:right; padding:3px 6px; white-space:nowrap;} #quoteTbl td.rem{padding:3px 6px; font-size:11.5px; color:var(--ink-soft); min-width:200px;}
   #toast{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); max-width:min(640px,90vw); background:var(--ink); color:var(--paper); padding:9px 14px; border-radius:5px; font-size:13px; z-index:60; box-shadow:0 4px 16px rgba(0,0,0,.25);}
   #ask{position:fixed; inset:0; background:rgba(38,41,43,.45); z-index:70; display:flex; align-items:center; justify-content:center;}
   #ask .box{background:var(--card); border:2px solid var(--ink); border-radius:6px; padding:16px 18px; max-width:min(520px,90vw);} #ask p{margin:0 0 12px; font-size:14px; line-height:1.45;} #ask .row{justify-content:flex-end; gap:8px;}
@@ -136,7 +145,19 @@
 <section class="view">
   <div class="toolbar"><button class="tiny" id="zoomOut">−</button><button class="tiny" id="zoomIn">+</button><button class="tiny" id="zoomFit">Fit</button><span class="xy" id="xy"></span><span class="mode" id="modeTag">PAN / SELECT</span></div>
   <div id="viewer" class="grab"><div id="sizer"><div id="inner"><canvas id="pg"></canvas><svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg></div></div><div id="empty">Load a drawing PDF to start, or press “Load sample sheet”.</div></div>
-  <div id="dims"><table id="rows"><thead><tr><th>#</th><th>Section</th><th>BQ ref</th><th>Item</th><th>Location / remark</th><th class="num">Nos</th><th class="num">L</th><th class="num">W</th><th class="num">D</th><th class="num" title="Working space each side, m">WS</th><th class="num" title="Side slope, horizontal per 1 vertical">Slope 1:</th><th class="num">Area</th><th class="num">Factor</th><th class="num">Qty</th><th>Unit</th><th>Ddt</th><th>Basis</th><th>Sheet</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="tabs" role="tablist"><button class="on" data-tab="dims" role="tab">Dims list</button><button data-tab="rates" role="tab">Rates<span class="cnt" id="rateCount"></span></button><button data-tab="quote" role="tab">Quotation<span class="cnt" id="quoteTotal"></span></button></div>
+  <div id="ratesPane" class="pane" hidden>
+    <div class="ptool"><button class="tiny" id="ratesPaste">Paste rates</button><label class="filebtn" title="A rate list, or a past quotation: the sheet with Description and Rate columns is read">Open rate list or past quotation<input type="file" id="ratesFile" accept=".xlsx,.xls,.xlsm,.csv,.txt" hidden></label><button class="tiny" id="ratesAdd">Add rate</button><button class="tiny" id="ratesExample">Example rates</button><button class="tiny" id="ratesCsv">Save rates (CSV)</button><button class="tiny" id="ratesClear">Clear</button>
+      <span class="hint">Rates stay in this browser and in your saved project file; they are not uploaded anywhere. A rate written for a depth band (“n.e. 1.5m deep”, “1.5–3.0m deep”) is used for rows of that depth.</span></div>
+    <table id="rateTbl"><thead><tr><th>Code</th><th>Description</th><th>Unit</th><th class="num">Rate (S$)</th><th>Depth band</th><th>Used on</th><th></th></tr></thead><tbody></tbody></table>
+  </div>
+  <div id="quotePane" class="pane" hidden>
+    <div class="ptool"><span class="hint" style="font-weight:600;color:var(--ink)">Worked out from the excavation rows:</span><label class="chk"><input type="checkbox" id="qBackfill" checked>backfill</label><label class="chk"><input type="checkbox" id="qDisposal" checked>disposal</label><label class="chk"><input type="checkbox" id="qFormation">formation trimming</label>
+      <select id="qFill" title="Where the backfill comes from: decides the disposal quantity"><option value="reuse">backfill with excavated soil</option><option value="import">backfill imported</option></select>
+      <select id="qRound"><option value="up">quantities rounded up</option><option value="nearest">rounded to nearest</option><option value="2dp">2 decimals</option></select><button class="tiny" id="qCopy" title="Item, description, unit, quantity, rate, amount: paste into your quotation workbook">Copy for Excel</button></div>
+    <table id="quoteTbl"><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th class="num">Quantity</th><th class="num">Rate (S$)</th><th class="num">Amount (S$)</th><th>Rate used</th><th>Remarks</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div id="dims" class="pane"><table id="rows"><thead><tr><th>#</th><th>Section</th><th>BQ ref</th><th>Item</th><th>Location / remark</th><th class="num">Nos</th><th class="num">L</th><th class="num">W</th><th class="num">D</th><th class="num" title="Working space each side, m">WS</th><th class="num" title="Side slope, horizontal per 1 vertical">Slope 1:</th><th class="num">Area</th><th class="num">Factor</th><th class="num">Qty</th><th>Unit</th><th>Ddt</th><th>Basis</th><th>Sheet</th><th></th></tr></thead><tbody></tbody></table></div>
 </section>
 </main>
 <div id="live" hidden></div>
@@ -149,6 +170,7 @@
 import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
 import { pageTextItems, pageGeometry } from "../earthworks/pdfgeom.js";
 import { parseSpotLevels, scaleFromDeclared, toCSV } from "../earthworks/engine.js";
+import { normUnit, depthBand, bandLabel, parseRates, buildQuote, isEarthworkRow, EXAMPLE_RATES } from "../earthworks/pricing.js";
 import { buildIndex, snap, shapeAt, pathNear, runFrom, similarShapes, orientedSize, polylineLength, ringArea, centroid, rowQty, rowFormula, abstract, scalesOnSheet, parseSizeText, calcCell, cutParts } from "../earthworks/measure.js";
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -157,7 +179,7 @@ function say(msg, ms = 7000) { const t = $("#toast"); t.textContent = msg; t.hid
 function ask(msg, yes = "Yes", no = "No") { return new Promise(res => { const m = $("#ask"); $("#askMsg").textContent = msg; $("#askYes").textContent = yes; $("#askNo").textContent = no; m.hidden = false; const done = v => { m.hidden = true; res(v); }; $("#askYes").onclick = () => done(true); $("#askNo").onclick = () => done(false); $("#askYes").focus(); }); }
 const saver = window.claude && typeof window.claude.use === "function" ? Promise.resolve(window.claude.use("downloads")).catch(() => null) : null; // host-provided save, when embedded
 const PALETTE = ["#c85a10", "#1f6fb0", "#2e7d4f", "#8a3fa0", "#b3402e", "#0e7c86", "#946200", "#4a5bb5", "#a03468", "#4f6f1f"];
-const state = { file: null, doc: null, pageNo: 1, vp: null, rs: 1.5, geom: null, index: null, items: [], levels: [], mPerPt: null, scaleSrc: "", pageScales: {}, pageDwg: {}, rows: [], sel: null, mode: "pan", draft: [], zoom: 1, pick: null, calib: [], nextId: 1, lib: [] };
+const state = { file: null, doc: null, pageNo: 1, vp: null, rs: 1.5, geom: null, index: null, items: [], levels: [], mPerPt: null, scaleSrc: "", pageScales: {}, pageDwg: {}, rows: [], sel: null, mode: "pan", draft: [], zoom: 1, pick: null, calib: [], nextId: 1, lib: [], rates: [], q: { derive: { backfill: true, disposal: true, formation: false }, fill: "reuse", round: "up", over: {} }, tab: "dims" };
 const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
 const fmt = (v, d = 2) => v == null || v === "" || !isFinite(v) ? "" : Number(v).toLocaleString("en-SG", { minimumFractionDigits: d, maximumFractionDigits: d });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -314,6 +336,7 @@ function renderRows() {
   renderAbstract();
 }
 function renderAbstract() {
+  renderQuote();
   const ab = abstract(state.rows); const has = state.rows.length > 0; $("#xlsx").disabled = $("#csv").disabled = !has; $("#png").disabled = !state.vp;
   $("#abs tbody").innerHTML = ab.map(a => `<tr><td class="pad"><span class="sw" style="background:${colourOf(a)}"></span>${esc(a.item)}${a.section ? `<br><span class="hint" style="margin:0">${esc(a.section)}</span>` : ""}</td><td class="qty ${a.incomplete ? "bad" : ""}">${fmt(a.qty)}${a.incomplete ? " +?" : ""}</td><td class="pad">${a.unit}</td></tr>`).join("") || `<tr><td class="pad hint" colspan="3">nothing measured yet</td></tr>`;
 }
@@ -345,7 +368,7 @@ function workbook() {
   state.rows.forEach((r, i) => { const n = i + n0, q = rowQty(r); aoa.push(["TO-" + String(r.id).padStart(3, "0"), r.section, r.client || "", r.item, r.desc || "", r.deduct ? "ddt" : null, ...XF.map(f => r.fx && r.fx[f] && v(r[f]) != null ? { t: "n", f: r.fx[f], v: +r[f] } : v(r[f])), q == null ? null : { t: "n", f: rowFormula(r, L, n).slice(1), v: r3(q) }, r.unit, r.dwg || "", r.file, r.page, "1:" + r.scale, r.scaleSrc, v(r.P), v(r.ws), v(r.slope)]); });
   const ws1 = XLSX.utils.aoa_to_sheet(aoa); ws1["!cols"] = [9, 16, 11, 34, 30, 5, 7, 9, 9, 9, 10, 8, 12, 6, 20, 28, 6, 8, 44, 12, 14, 8].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws1, "Dims");
   // Earthwork: the open-cut rows laid out as the QSs' own earthwork sheet (net, working space, slope, backfill, disposal)
-  const ewRows = state.rows.filter(r => r.unit === "m3" && !r.deduct && cutParts(r) && ((+r.ws || +r.slope) || /excav|trench|\bpit\b|open cut|bulk/i.test(r.section + " " + r.item)));
+  const ewRows = state.rows.filter(isEarthworkRow);
   if (ewRows.length) { const F = (f, val) => ({ t: "n", f, v: Math.round(val * 1000) / 1000 });
     const e = [[`Earthwork: ${state.file || ""}`], ["Dims are net (as drawn). Working space is a strip round the pit, or each side of a trench; the slope wedge is 0.5 x depth x (top centre-line perimeter x slope offset). Backfill = total excavation less the net hole (taken up by the structure); disposal = total less backfill (excavated soil reused; if backfill is imported, disposal = total excavation). Bank volumes, no bulking."],
       [null, null, "EARTHWORK", null, null, null, null, null, null, null, "WORKING SPACE", null, null, null, "SLOPE", null, null, null, null, null, "RESULTS"],
@@ -362,6 +385,17 @@ function workbook() {
   // Abstract by item
   const ab = abstract(state.rows); const a2 = [["Abstract by item"], [], ["Section", "Item", "Unit", "Qty", "Dims rows"]]; ab.forEach((a, i) => { const n = i + 4; a2.push([a.section, a.item, a.unit, { t: "n", f: `SUMIFS(Dims!$M$${n0}:$M$${last},Dims!$B$${n0}:$B$${last},A${n},Dims!$D$${n0}:$D$${last},B${n},Dims!$N$${n0}:$N$${last},C${n})`, v: r3(a.qty) }, a.rows]); });
   const ws2 = XLSX.utils.aoa_to_sheet(a2); ws2["!cols"] = [18, 40, 7, 14, 10].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws2, "Abstract");
+  // Quotation: the office layout, quantities linked to Dims (measured) or Earthwork (worked out), rates from the rate list
+  { const qt = buildQuote(state.rows, state.rates, state.q), dimsRow = new Map(state.rows.map((r, i) => [r.id, i + n0])), ewRow = new Map(state.rows.filter(isEarthworkRow).map((r, i) => [r.id, i + 5]));
+    const RF = { up: x => `ROUNDUP(${x},0)`, nearest: x => `ROUND(${x},0)`, "2dp": x => `ROUND(${x},2)` }[state.q.round] || (x => `ROUNDUP(${x},0)`); const ECOL = { backfill: "W", disposal: state.q.fill === "import" ? "V" : "X", formation: "I" };
+    const out = [[`Quotation (priced take-off): ${state.file || ""}`], [`Quantities from the take-off: measured lines sum the Dims rows; backfill, disposal and formation come from the Earthwork sheet. Rates from the rate list (${state.rates.length} rates); lines marked NO RATE are to be priced. Check every rate before issue.`], [], ["Item", "Description", "Unit", "Quantity", "Rate (S$)", "Amount (S$)", "Remarks", "From take-off rows"]];
+    let sec = null, no = 0; const firstLine = out.length + 1;
+    for (const L of qt.lines) { if (L.section !== sec) { sec = L.section; out.push([null, (sec || "General").toUpperCase()]); }
+      const n = out.length + 1, refs = L.derived ? L.rows.map(id => `Earthwork!${ECOL[L.derived]}${ewRow.get(id)}`) : L.rows.filter(id => { const r = state.rows.find(q => q.id === id); return rowQty(r) != null; }).map(id => `Dims!M${dimsRow.get(id)}`);
+      const qcell = L.qty == null || !refs.length ? null : { t: "n", f: RF(`SUM(${refs.join(",")})`), v: L.qty };
+      out.push([++no, L.desc, L.unit, qcell, L.rate, { t: "n", f: `IF(OR(D${n}="",E${n}=""),"",ROUND(D${n}*E${n},2))`, v: L.amount ?? "" }, L.remarks, L.rows.map(id => "TO-" + String(id).padStart(3, "0")).join(", ")]); }
+    const lastLine = out.length; out.push([], [null, "TOTAL (S$)", null, null, null, { t: "n", f: `SUM(F${firstLine}:F${lastLine})`, v: qt.total }, qt.unpriced ? `${qt.unpriced} line(s) without a rate are not in the total` : ""]);
+    const wq = XLSX.utils.aoa_to_sheet(out); wq["!cols"] = [6, 56, 6, 12, 11, 14, 44, 26].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, wq, "Quotation"); }
   // Drawing list with the scale check per sheet
   const pages = [...new Set(state.rows.map(r => r.file + "\u0001" + r.page))].map(k => { const [file, page] = k.split("\u0001"); const r = state.rows.find(q => q.file === file && q.page === +page); return [file, +page, r.dwg || "", "1:" + r.scale, /checked|two clicks/.test(r.scaleSrc) ? "scale checked on the sheet" : "NOT scale-checked", r.scaleSrc]; });
   const ws3 = XLSX.utils.aoa_to_sheet([["Drawing list"], [], ["File", "Page", "Drawing and revision", "Scale used", "Scale check", "Scale basis"], ...pages]); ws3["!cols"] = [34, 6, 24, 10, 26, 60].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws3, "Drawing list");
@@ -373,15 +407,73 @@ $("#png").addEventListener("click", async () => { const c = document.createEleme
   const rows = state.rows.filter(r => r.page === state.pageNo && r.file === state.file); const fs = Math.max(16, Math.round(c.width / 150)), lh = Math.round(fs * 1.45); ctx.font = `600 ${fs}px Segoe UI, Arial`; const w = Math.min(c.width - 40, fs * 52), hgt = (rows.length + 2) * lh + 16; ctx.fillStyle = "rgba(255,255,255,.93)"; ctx.fillRect(20, 20, w, hgt); ctx.strokeStyle = "#26292b"; ctx.strokeRect(20, 20, w, hgt); ctx.fillStyle = "#26292b";
   ctx.fillText(`${state.file} p${state.pageNo} · ${state.scaleSrc} · ${$("#by").value || ""} ${new Date().toLocaleDateString("en-SG")}`.slice(0, 95), 30, 20 + lh); rows.forEach((r, i) => { ctx.fillStyle = colourOf(r); ctx.fillRect(30, 20 + lh * (i + 1.35), fs * 0.8, fs * 0.8); ctx.fillStyle = "#26292b"; const q = rowQty(r); ctx.fillText(`TO-${String(r.id).padStart(3, "0")}  ${r.item}  ${q == null ? "incomplete" : fmt(q) + " " + r.unit}`.slice(0, 90), 34 + fs, 20 + lh * (i + 2)); });
   c.toBlob(b => download(`${base()}_p${state.pageNo}_marked.png`, b), "image/png"); });
-function project() { return { version: 1, file: state.file, rows: state.rows, pageScales: state.pageScales, pageDwg: state.pageDwg, nextId: state.nextId, by: $("#by").value, chk: $("#chk").value }; }
-function applyProject(p, quiet) { state.rows = p.rows || []; state.pageScales = p.pageScales || {}; state.pageDwg = p.pageDwg || {}; state.nextId = p.nextId || (Math.max(0, ...state.rows.map(r => r.id)) + 1); $("#by").value = p.by || ""; $("#chk").value = p.chk || ""; if (!quiet) { if (state.vp) setupScale(); renderRows(); draw(); } }
+function project() { return { version: 1, file: state.file, rows: state.rows, pageScales: state.pageScales, pageDwg: state.pageDwg, nextId: state.nextId, by: $("#by").value, chk: $("#chk").value, rates: state.rates, quote: state.q }; }
+function applyProject(p, quiet) { state.rows = p.rows || []; state.pageScales = p.pageScales || {}; state.pageDwg = p.pageDwg || {}; state.nextId = p.nextId || (Math.max(0, ...state.rows.map(r => r.id)) + 1); $("#by").value = p.by || ""; $("#chk").value = p.chk || ""; if (p.quote) { state.q = { ...state.q, ...p.quote, derive: { ...state.q.derive, ...(p.quote.derive || {}) }, over: p.quote.over || {} }; saveQ(); syncQControls(); }
+  if (p.rates && p.rates.length && JSON.stringify(p.rates) !== JSON.stringify(state.rates)) { if (!state.rates.length) setRates(p.rates); else ask(`This take-off was priced with ${p.rates.length} rates saved in it. Use those instead of the ${state.rates.length} rates in this browser?`, "Use the saved rates", "Keep mine").then(y => { if (y) setRates(p.rates); }); }
+  if (!quiet) { if (state.vp) setupScale(); renderRows(); draw(); } }
 function saveLocal() { try { if (state.file) localStorage.setItem("kkl_to_" + state.file, JSON.stringify(project())); } catch (e) {} }
 $("#saveProj").addEventListener("click", () => { saveLocal(); download(base() + "_takeoff.json", JSON.stringify(project(), null, 1), "application/json"); });
 $("#loadProj").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const p = JSON.parse(await f.text()); if (state.file && p.file && p.file !== state.file && !(await ask(`This take-off was saved for ${p.file}. Apply it to ${state.file}?`, "Apply", "Cancel"))) { e.target.value = ""; return; } applyProject(p); e.target.value = ""; });
 window.addEventListener("beforeunload", saveLocal);
 function status() { $("#tstat").innerHTML = state.file ? `${esc(state.file)} p${state.pageNo} · ${state.mPerPt ? "1:" + Math.round(state.mPerPt / scaleFromDeclared(1)) : "scale not set"} · ${state.rows.length} row${state.rows.length === 1 ? "" : "s"}` : "no drawing loaded"; }
+// ---------- rates and quotation ----------
+const money = v => v == null ? "" : v.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const UNITS_R = ["m3", "m2", "m", "nr", "t", "item"];
+function saveRates() { try { localStorage.setItem("kkl_to_rates", JSON.stringify(state.rates)); } catch (e) {} }
+function saveQ() { try { localStorage.setItem("kkl_to_quote", JSON.stringify({ ...state.q, over: {} })); } catch (e) {} saveLocal(); }
+function setRates(list) { const seen = new Set(); state.rates = list.map((r, i) => { let id = r.id || "r" + (i + 1); while (seen.has(id)) id += "b"; seen.add(id); return { id, code: r.code || "", desc: r.desc || "", unit: normUnit(r.unit), rate: +r.rate, ...(r.example ? { example: true } : {}) }; }); saveRates(); renderRates(); renderQuote(); saveLocal(); }
+async function takeRates(list, from) { if (!list.length) { say(`No rates found in ${from}: it needs a Description column and a Rate column with numbers.`); return; }
+  if (state.rates.length && !(await ask(`${list.length} rates read from ${from}. Replace the ${state.rates.length} rates you have, or add these to them?`, "Replace", "Add to them"))) { const n0 = state.rates.length; list = [...state.rates, ...list.map((r, i) => ({ ...r, id: "r" + (n0 + i + 1) }))]; }
+  setRates(list); say(`${state.rates.length} rates loaded from ${from}.`); showTab("rates"); }
+function renderRates() {
+  $("#rateCount").textContent = state.rates.length ? ` ${state.rates.length}` : ""; const qt = buildQuote(state.rows, state.rates, state.q), used = new Map();
+  for (const L of qt.lines) if (L.rateRef) used.set(L.rateRef.id, (used.get(L.rateRef.id) || 0) + 1);
+  const tb = $("#rateTbl tbody"); if (!state.rates.length) { tb.innerHTML = `<tr><td class="pad hint" colspan="7">No rates yet. Paste them from Excel (Description, Unit and Rate columns; a code column is optional), open a rate list or a past quotation, or try the example rates. Example rates are made up for trying the tool, not KKL's.</td></tr>`; return; }
+  tb.innerHTML = state.rates.map(r => { const b = depthBand(r.desc); return `<tr data-id="${esc(r.id)}"><td class="w-c"><input data-f="code" value="${esc(r.code)}"></td><td class="w-d"><input data-f="desc" value="${esc(r.desc)}"${r.example ? ' title="example rate, made up"' : ""}></td><td class="w-u"><select data-f="unit">${[...new Set([...UNITS_R, r.unit])].map(u => `<option${u === r.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></td><td class="w-r"><input class="n" data-f="rate" inputmode="decimal" value="${esc(r.rate)}"></td><td class="pad hint" style="margin:0">${b ? bandLabel(b) : ""}</td><td class="pad">${used.get(r.id) ? used.get(r.id) + " line" + (used.get(r.id) > 1 ? "s" : "") : ""}</td><td class="act"><button class="tiny" data-del="1" title="Delete rate">✕</button></td></tr>`; }).join("");
+  tb.querySelectorAll("tr[data-id]").forEach(tr => { const r = state.rates.find(x => x.id === tr.dataset.id);
+    tr.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; if (f === "rate") { const v = parseFloat(inp.value.replace(/[^\d.\-]/g, "")); if (!isFinite(v)) { say("A rate must be a number."); inp.value = r.rate; return; } r.rate = v; } else r[f] = f === "unit" ? normUnit(inp.value) : inp.value.trim(); delete r.example; saveRates(); saveLocal(); renderRates(); renderQuote(); }));
+    tr.querySelector("[data-del]").addEventListener("click", () => { state.rates = state.rates.filter(x => x !== r); saveRates(); saveLocal(); renderRates(); renderQuote(); }); });
+}
+function renderQuote() {
+  const qt = buildQuote(state.rows, state.rates, state.q); $("#quoteTotal").textContent = qt.lines.length ? ` S$ ${money(qt.total)}${qt.unpriced ? " · " + qt.unpriced + " unpriced" : ""}` : "";
+  if (state.tab === "rates") renderRates(); if (state.tab !== "quote") return;
+  const tb = $("#quoteTbl tbody"); if (!qt.lines.length) { tb.innerHTML = `<tr><td class="pad hint" colspan="8">Measure something first; each item in the dims list becomes a quotation line.</td></tr>`; return; }
+  let sec = null, no = 0, html = state.rates.length ? "" : `<tr><td class="pad hint" colspan="8" style="color:var(--bad)">No rates loaded: open the Rates tab to paste or open your rates. Lines are listed without prices until then.</td></tr>`;
+  for (const L of qt.lines) { if (L.section !== sec) { sec = L.section; html += `<tr class="sec"><td colspan="8">${esc((sec || "General").toUpperCase())}</td></tr>`; }
+    const ov = state.q.over[L.key] || {}, autoR = L.auto ? state.rates.find(r => r.id === L.auto) : null, label = r => `${r.code ? r.code + " · " : ""}${r.desc.slice(0, 60)} · ${money(+r.rate)}`;
+    const cands = [...L.others, ...state.rates.filter(r => normUnit(r.unit) === normUnit(L.unit) && !L.others.some(o => o.id === r.id))];
+    const opts = `<option value="">${esc(autoR ? "auto: " + label(autoR) : "auto: no match")}</option>` + cands.map(r => `<option value="${esc(r.id)}"${ov.rateId === r.id ? " selected" : ""}>${esc(label(r))}</option>`).join("") + `<option value="__none"${ov.rateId === null ? " selected" : ""}>— no rate —</option>`;
+    html += `<tr data-k="${esc(L.key)}" class="${L.rate == null ? "nr" : ""}"><td class="pad">${++no}</td><td class="desc" title="${esc("From " + L.rows.map(id => "TO-" + String(id).padStart(3, "0")).join(", "))}">${esc(L.desc)}</td><td class="pad">${esc(L.unit)}</td><td class="qty">${L.qty == null ? "—" : fmt(L.qty, state.q.round === "2dp" ? 2 : 0)}</td><td class="w-r"><input class="n" data-f="rate" inputmode="decimal" value="${L.rate == null ? "" : esc(L.rate)}" placeholder="rate" title="${L.manual ? "typed rate; clear it to go back to the rate list" : "from the rate list; type a rate to override"}"${L.manual ? ' style="font-weight:700"' : ""}></td><td class="amt">${L.amount == null ? "NO RATE" : money(L.amount)}</td><td class="w-s"><select data-f="rateId">${opts}</select></td><td class="rem">${esc(L.remarks)}</td></tr>`; }
+  html += `<tr class="total"><td></td><td class="pad">TOTAL (S$)</td><td></td><td></td><td></td><td class="amt">${money(qt.total)}</td><td></td><td class="rem">${qt.unpriced ? qt.unpriced + " line(s) without a rate are not in the total" : ""}</td></tr>`; tb.innerHTML = html;
+  tb.querySelectorAll("tr[data-k]").forEach(tr => { const k = tr.dataset.k, o = () => state.q.over[k] || (state.q.over[k] = {});
+    tr.querySelector('[data-f="rate"]').addEventListener("change", e => { const t = e.target.value.trim(); if (t === "") delete o().rate; else { const v = parseFloat(t.replace(/[^\d.\-]/g, "")); if (!isFinite(v)) { say("A rate must be a number."); renderQuote(); return; } o().rate = v; } saveQ(); renderQuote(); });
+    tr.querySelector('[data-f="rateId"]').addEventListener("change", e => { const v = e.target.value; delete o().rate; if (v === "") delete o().rateId; else o().rateId = v === "__none" ? null : v; if (!Object.keys(o()).length) delete state.q.over[k]; saveQ(); renderQuote(); }); });
+}
+function syncQControls() { $("#qBackfill").checked = !!state.q.derive.backfill; $("#qDisposal").checked = !!state.q.derive.disposal; $("#qFormation").checked = !!state.q.derive.formation; $("#qFill").value = state.q.fill; $("#qRound").value = state.q.round; }
+function showTab(t) { state.tab = t; $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); $("#dims").hidden = t !== "dims"; $("#ratesPane").hidden = t !== "rates"; $("#quotePane").hidden = t !== "quote"; if (t === "rates") renderRates(); if (t === "quote") renderQuote(); }
+$$(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+[["#qBackfill", "backfill"], ["#qDisposal", "disposal"], ["#qFormation", "formation"]].forEach(([sel, k]) => $(sel).addEventListener("change", e => { state.q.derive[k] = e.target.checked; saveQ(); renderQuote(); }));
+$("#qFill").addEventListener("change", e => { state.q.fill = e.target.value; saveQ(); renderQuote(); }); $("#qRound").addEventListener("change", e => { state.q.round = e.target.value; saveQ(); renderQuote(); });
+$("#qCopy").addEventListener("click", () => { const qt = buildQuote(state.rows, state.rates, state.q); let no = 0, sec = null; const lines = [["Item", "Description", "Unit", "Quantity", "Rate (S$)", "Amount (S$)", "Remarks"].join("\t")];
+  for (const L of qt.lines) { if (L.section !== sec) { sec = L.section; lines.push(["", (sec || "General").toUpperCase()].join("\t")); } lines.push([++no, L.desc, L.unit, L.qty ?? "", L.rate ?? "", L.amount ?? "", L.remarks].join("\t")); }
+  lines.push(["", "TOTAL (S$)", "", "", "", qt.total].join("\t")); const text = lines.join("\n");
+  navigator.clipboard.writeText(text).then(() => say("Quotation copied: paste it into your quotation workbook."), () => showText("quotation.txt", text, "Select all and copy, then paste into Excel.")); });
+$("#ratesPaste").addEventListener("click", () => { const box = document.createElement("div"); box.style.cssText = "position:fixed;inset:10% 14%;background:var(--card);border:2px solid var(--ink);z-index:50;display:flex;flex-direction:column;padding:12px;gap:8px";
+  box.innerHTML = `<div class="row"><b style="flex:1">Paste rates</b><button class="tiny" id="pUse">Use these rates</button><button class="tiny" id="pCls">Cancel</button></div><p class="hint" style="margin:0">Copy the rows from Excel, headings included if you have them (Item / Code, Description, Unit, Rate). A whole quotation sheet works: heading and total lines without a rate are skipped.</p><textarea style="flex:1;font:12px Consolas,monospace" placeholder="Code&#9;Description&#9;Unit&#9;Rate"></textarea>`;
+  document.body.appendChild(box); const ta = box.querySelector("textarea"); ta.focus(); box.querySelector("#pCls").onclick = () => box.remove(); box.querySelector("#pUse").onclick = () => { const list = parseRates(ta.value); box.remove(); takeRates(list, "the pasted text"); }; });
+$("#ratesFile").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) { if (typeof XLSX === "undefined") { say("The Excel reader did not load; save the rates as CSV and open that."); return; } const wbk = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" }); let best = [], sheet = "";
+      for (const n of wbk.SheetNames) { const list = parseRates(XLSX.utils.sheet_to_csv(wbk.Sheets[n], { FS: "\t", blankrows: false })); if (list.length > best.length) { best = list; sheet = n; } }
+      await takeRates(best, `“${f.name}”, sheet “${sheet}”`); }
+    else await takeRates(parseRates(await f.text()), `“${f.name}”`); } catch (err) { say("Could not read " + f.name + ": " + err.message); } });
+$("#ratesExample").addEventListener("click", () => takeRates(EXAMPLE_RATES.map(r => ({ ...r })), "the example list (made-up rates, for trying the tool)"));
+$("#ratesAdd").addEventListener("click", () => { const n = state.rates.length + 1; let id = "r" + n; while (state.rates.some(r => r.id === id)) id += "b"; state.rates.push({ id, code: "", desc: "", unit: "m3", rate: 0 }); saveRates(); renderRates(); const inp = $(`#rateTbl tr[data-id="${id}"] input[data-f="desc"]`); if (inp) inp.focus(); });
+$("#ratesCsv").addEventListener("click", () => { if (!state.rates.length) { say("No rates to save."); return; } download("kkl_rates.csv", toCSV(state.rates.map(r => ({ code: r.code, description: r.desc, unit: r.unit, rate: r.rate })), ["code", "description", "unit", "rate"]), "text/csv"); });
+$("#ratesClear").addEventListener("click", async () => { if (state.rates.length && await ask(`Remove all ${state.rates.length} rates from this browser?`, "Remove", "Keep")) { state.q.over = {}; setRates([]); } });
+try { const r = JSON.parse(localStorage.getItem("kkl_to_rates") || "[]"); if (Array.isArray(r)) state.rates = r; } catch (e) {}
+try { const q = JSON.parse(localStorage.getItem("kkl_to_quote") || "null"); if (q) state.q = { ...state.q, ...q, derive: { ...state.q.derive, ...(q.derive || {}) }, over: {} }; } catch (e) {} syncQControls();
 try { state.lib = JSON.parse(localStorage.getItem("kkl_to_lib") || "[]"); } catch (e) {} renderLib(); renderRows();
-window.__kt = { state, setMode, addRow, tmpl, project, applyProject, flatRows, setScale, loadPage, workbook: () => workbook() };
+window.__kt = { state, setMode, addRow, tmpl, project, applyProject, flatRows, setScale, loadPage, workbook: () => workbook(), showTab, setRates, quote: () => buildQuote(state.rows, state.rates, state.q) };
 </script>
 </body>
 </html>
