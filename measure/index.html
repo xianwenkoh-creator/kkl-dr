@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KKL Take-off — measure off the PDF</title>
+<style>
+  :root{
+    --paper:#f7f6f3; --ink:#26292b; --ink-soft:#5a5f63; --steel:#46606e;
+    --accent:#c85a10; --accent-ink:#a34a0d; --line:#d9d6cf; --line-strong:#b9b5ac;
+    --card:#ffffff; --field:#fbfaf8; --good:#2e7d4f; --bad:#b3402e; --mark:#fdf1e3; --thead:#eef0ee;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){ --paper:#1e2022; --ink:#e6e3dc; --ink-soft:#a8aaa9; --steel:#93aebc;
+      --accent:#e8823a; --accent-ink:#e8823a; --line:#3a3d3f; --line-strong:#55585a;
+      --card:#26292b; --field:#2c2f31; --good:#5cb884; --bad:#e07a63; --mark:#3a2f24; --thead:#2c3033; }
+  }
+  :root[data-theme="dark"]{ --paper:#1e2022; --ink:#e6e3dc; --ink-soft:#a8aaa9; --steel:#93aebc;
+      --accent:#e8823a; --accent-ink:#e8823a; --line:#3a3d3f; --line-strong:#55585a;
+      --card:#26292b; --field:#2c2f31; --good:#5cb884; --bad:#e07a63; --mark:#3a2f24; --thead:#2c3033; }
+  *{box-sizing:border-box;}
+  html,body{height:100%;} [hidden]{display:none !important;}
+  body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); background:var(--paper); margin:0; font-size:13.5px; line-height:1.4; display:flex; flex-direction:column;}
+  .mono{font-family:"Cascadia Mono",Consolas,"JetBrains Mono",monospace;}
+  header.app{border:2px solid var(--ink); background:var(--card); padding:7px 14px; margin:10px 10px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; flex:0 0 auto;}
+  header.app h1{font-size:16px; margin:0; font-weight:650; display:inline;}
+  header.app .tag{font-family:"Cascadia Mono",Consolas,monospace; font-size:10px; letter-spacing:.12em; color:var(--ink-soft); text-transform:uppercase; margin-left:10px;}
+  main.wrap{padding:10px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:10px; flex:1 1 auto; min-height:0;}
+  aside{overflow-y:auto; min-height:0; padding-right:2px;}
+  fieldset{border:1px solid var(--line-strong); background:var(--card); margin:0 0 9px; padding:9px; border-radius:4px; min-width:0;}
+  legend{font-family:"Cascadia Mono",Consolas,monospace; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent-ink); font-weight:700; padding:0 6px;}
+  label{display:block; font-size:11.5px; font-weight:600; color:var(--ink-soft); margin:7px 0 2px;}
+  input,select{width:100%; font:inherit; font-size:13px; color:var(--ink); background:var(--field); border:1px solid var(--line-strong); border-radius:4px; padding:5px 7px; min-height:31px;}
+  input[type=file]{padding:3px;} input[type=checkbox]{width:15px; min-height:0; margin:0 4px 0 0;}
+  button{font:inherit; font-weight:600; border:1.5px solid var(--ink); border-radius:4px; padding:5px 9px; cursor:pointer; background:var(--card); color:var(--ink); font-size:12.5px;}
+  button.primary{background:var(--accent); border-color:var(--accent-ink); color:#fff;}
+  button.on{background:var(--steel); color:#fff; border-color:var(--steel);}
+  button.tiny{font-size:11px; padding:2px 6px; border-width:1px;}
+  button:disabled{opacity:.45; cursor:not-allowed;}
+  .row{display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end;}
+  .row>*{flex:1; min-width:0;} .row>button, .row>label.chk{flex:0 0 auto;}
+  label.chk{display:flex; align-items:center; margin:0; font-weight:500; color:var(--ink); white-space:nowrap;}
+  .hint{font-size:11.5px; color:var(--ink-soft); margin:5px 0 0;}
+  .stat{font-family:"Cascadia Mono",Consolas,monospace; font-size:11.5px; color:var(--ink-soft); margin:5px 0;}
+  .stat b{color:var(--accent-ink);}
+  .chips{display:flex; gap:5px; flex-wrap:wrap; margin-top:5px;}
+  .tools{display:grid; grid-template-columns:1fr 1fr; gap:5px;}
+  .tools button{text-align:left;} .tools button small{display:block; font-weight:400; font-size:10.5px; color:var(--ink-soft);} .tools button.on small{color:#e6eef2;}
+  table{border-collapse:collapse; width:100%; font-size:12px;}
+  th{background:var(--thead); text-align:left; padding:3px 6px; border:1px solid var(--line); font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); white-space:nowrap; position:sticky; top:0; z-index:1;}
+  td{border:1px solid var(--line); padding:0; vertical-align:middle;}
+  td.num, th.num{text-align:right;} td.pad{padding:3px 6px; white-space:nowrap;}
+  #rows{min-width:1180px;} #rows td input{min-width:0;} #rows td.w-item input{min-width:230px;} #rows td.w-sec input{min-width:110px;} #rows td.w-desc input{min-width:150px;} #rows td.w-ref input{min-width:60px; width:70px;} #rows td.w-n input{width:68px;} #rows td.act{white-space:nowrap; padding:2px 5px;} #rows input.fx{text-decoration:underline dotted var(--accent); text-underline-offset:3px;} #rows select[data-f="unit"]{width:58px;} #rows select[data-f="basis"]{width:128px;} #rows{min-width:1440px;} #rows td.w-n input{width:62px;} #rows td.w-n input[data-f="area"]{width:84px;}
+  td.qty{font-family:"Cascadia Mono",Consolas,monospace; font-variant-numeric:tabular-nums; text-align:right; padding:3px 6px; font-weight:650; white-space:nowrap;}
+  td.qty.bad{color:var(--bad);}
+  td input, td select{border:0; border-radius:0; background:transparent; min-height:26px; padding:3px 6px;}
+  td input.n{text-align:right; font-family:"Cascadia Mono",Consolas,monospace; font-variant-numeric:tabular-nums;}
+  td input:focus, td select:focus{outline:2px solid var(--accent); outline-offset:-2px; background:var(--field);}
+  tr.sel td{background:var(--mark);}
+  tr.total td{font-weight:700; border-top:2px solid var(--ink);}
+  .sw{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:middle;}
+  section.view{display:flex; flex-direction:column; min-width:0; min-height:0;}
+  .toolbar{display:flex; gap:6px; align-items:center; margin-bottom:5px; flex-wrap:wrap; flex:0 0 auto;}
+  .toolbar .mode{font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; color:var(--accent-ink); font-weight:700; margin-left:auto;}
+  .toolbar .xy{font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; color:var(--ink-soft);}
+  #viewer{flex:3 1 0; overflow:auto; border:1.5px solid var(--ink); background:#8a8f93; position:relative; min-height:200px;}
+  #viewer.grab{cursor:grab;} #viewer.cross{cursor:crosshair;}
+  #sizer{position:relative;}
+  #inner{position:absolute; left:0; top:0; transform-origin:0 0;}
+  #pg{display:block; background:#fff;}
+  #ov{position:absolute; left:0; top:0;}
+  #dims{flex:2 1 0; min-height:120px; overflow:auto; border:1.5px solid var(--ink); border-top:0; background:var(--card);}
+  #toast{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); max-width:min(640px,90vw); background:var(--ink); color:var(--paper); padding:9px 14px; border-radius:5px; font-size:13px; z-index:60; box-shadow:0 4px 16px rgba(0,0,0,.25);}
+  #ask{position:fixed; inset:0; background:rgba(38,41,43,.45); z-index:70; display:flex; align-items:center; justify-content:center;}
+  #ask .box{background:var(--card); border:2px solid var(--ink); border-radius:6px; padding:16px 18px; max-width:min(520px,90vw);} #ask p{margin:0 0 12px; font-size:14px; line-height:1.45;} #ask .row{justify-content:flex-end; gap:8px;}
+  #live{position:fixed; pointer-events:none; background:var(--ink); color:var(--paper); font:11.5px "Cascadia Mono",Consolas,monospace; padding:2px 6px; border-radius:3px; z-index:20;}
+  #empty{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:14px; text-align:center; padding:20px;}
+  @media (max-width:980px){ main.wrap{grid-template-columns:1fr;} body{height:auto;} #viewer{height:60vh; flex:none;} #dims{height:40vh; flex:none;} }
+</style>
+</head>
+<body>
+<header class="app">
+  <div><h1>KKL Take-off</h1><span class="tag">measure off the PDF · dims list · Excel</span></div>
+  <span class="stat" id="tstat" style="margin:0">no drawing loaded</span>
+</header>
+<main class="wrap">
+<aside>
+  <fieldset>
+    <legend>1 · Drawing</legend>
+    <div class="row"><input type="file" id="file" accept=".pdf,application/pdf"><select id="page" style="flex:0 0 78px" title="page"></select></div>
+    <div class="row" style="margin-top:6px"><div><label>Drawing no. and revision (goes on every row from this page)</label><input id="dwg" placeholder="e.g. S-101 Rev B"></div></div>
+    <div class="row" style="margin-top:6px"><button class="tiny" id="loadSample">Load sample sheet</button><span class="stat" id="geoStat" style="margin:0"></span></div>
+    <p class="hint">The drawing stays on this computer. A PDF exported from CAD carries its line work, so shapes and runs can be picked with one click; a scanned PDF can only be traced.</p>
+  </fieldset>
+  <fieldset>
+    <legend>2 · Scale</legend>
+    <div class="stat" id="scaleStat">not set</div>
+    <div class="chips" id="scaleChips"></div>
+    <div class="row" style="margin-top:6px"><input type="number" id="declared" placeholder="1 : n" min="1" step="1"><button id="useDeclared">Use 1:n</button></div>
+    <div class="row" style="margin-top:6px"><input type="number" id="calibDist" placeholder="known distance, m" step="0.001"><button id="calibBtn">Check / set: 2 clicks</button></div>
+    <p class="hint">Scales written on the sheet are listed; click one to use it. Always check with two clicks across a printed dimension or the bar scale: with a distance typed in, the two clicks set the scale; with it blank, they show the measured distance.</p>
+  </fieldset>
+  <fieldset>
+    <legend>3 · Item being measured</legend>
+    <div class="row"><div><label>Section</label><input id="tSection" list="secList" placeholder="e.g. Excavation"><datalist id="secList"></datalist></div><div style="flex:0 0 78px"><label>Unit</label><select id="tUnit"><option>m3</option><option>m2</option><option>m</option><option>nr</option><option>t</option></select></div></div>
+    <div class="row"><div><label>Item</label><input id="tItem" list="itemList" placeholder="e.g. Excavate for pile caps"><datalist id="itemList"></datalist></div><div style="flex:0 0 86px"><label>BQ ref</label><input id="tClient" placeholder="e.g. C.2"></div></div>
+    <div class="row"><div><label>Width m</label><input id="tW" inputmode="decimal" placeholder="—" title="A number or a build-up, e.g. 0.6+2x0.3"></div><div><label>Depth / thk m</label><input id="tD" inputmode="decimal" placeholder="—" title="A number or a build-up, e.g. 1.5+0.3+0.05; the build-up goes into the Excel cell as a formula"></div><div><label>Factor</label><input id="tF" inputmode="decimal" placeholder="1" title="Bulking, wastage, density (t/m3), slope factor ..."></div></div>
+    <div class="row" style="margin-top:6px"><div><label>Working space m</label><input type="number" id="tWS" step="0.01" placeholder="0" title="Open cut: a strip this wide all round a pit, or each side of a trench. The dims stay net; the strip is added in the quantity."></div><div><label>Side slope 1:</label><input type="number" id="tSlope" step="0.05" placeholder="—" title="Open cut with battered sides: horizontal run per 1 vertical, e.g. 1.5 for 1:1.5. Adds the slope wedge outside the working space. Leave blank for vertical sides or sheet piles."></div><label class="chk" title="Row is a deduction"><input type="checkbox" id="tDeduct">deduct</label></div>
+    <label>Depth from levels: top − bottom + extra</label>
+    <div class="row"><input type="number" id="lvTop" step="0.001" placeholder="top"><button class="tiny" id="pickTop" title="Click a level written on the sheet">Pick</button><input type="number" id="lvBot" step="0.001" placeholder="bottom"><button class="tiny" id="pickBot" title="Click a level written on the sheet">Pick</button><input type="number" id="lvExtra" step="0.001" placeholder="extra"><button class="tiny" id="lvApply">→ D</button></div>
+    <div class="chips" id="lib"></div>
+    <p class="hint">Set the item once, then measure. Width, depth and factor are copied into each new row and can be changed per row in the list below. Used items are remembered as buttons.</p>
+  </fieldset>
+  <fieldset>
+    <legend>4 · Measure</legend>
+    <div class="tools">
+      <button data-mode="shape">Pick shape<small>click inside an outline</small></button>
+      <button data-mode="run">Pick run<small>click a drawn line</small></button>
+      <button data-mode="area">Trace area<small>click corners</small></button>
+      <button data-mode="length">Trace length<small>click along it</small></button>
+      <button data-mode="count">Count<small>click each one</small></button>
+      <button data-mode="pan" class="on">Pan / select<small>drag, wheel to zoom</small></button>
+    </div>
+    <div class="row" style="margin-top:7px"><label class="chk"><input type="checkbox" id="optSimilar" checked>all identical shapes</label><label class="chk"><input type="checkbox" id="optSnap" checked>snap</label><button class="tiny" id="finish" disabled>Finish (Enter)</button></div>
+    <div class="row" style="margin-top:7px"><input id="tagText" placeholder="count a tag: PC1, or MH* for MH1, MH2…"><button id="tagBtn">Count tag</button></div>
+    <p class="hint">Pick shape takes the smallest outline around the click; with “all identical shapes” it finds every copy on the sheet and enters the count. Pick run follows the joined lines of one pen and stops at a branch. Esc cancels, Backspace removes the last point.</p>
+  </fieldset>
+  <fieldset>
+    <legend>5 · Totals</legend>
+    <div style="max-height:220px; overflow:auto"><table id="abs"><thead><tr><th>Item</th><th class="num">Qty</th><th>Unit</th></tr></thead><tbody><tr><td class="pad hint" colspan="3">nothing measured yet</td></tr></tbody></table></div>
+    <div class="row" style="margin-top:7px"><button class="primary" id="xlsx" disabled>Excel</button><button class="tiny" id="csv" disabled>CSV</button><button class="tiny" id="png" disabled>Marked-up sheet</button></div>
+    <div class="row" style="margin-top:6px"><button class="tiny" id="saveProj">Save project</button><input type="file" id="loadProj" accept=".json" style="padding:2px" title="load project"></div>
+    <div class="row" style="margin-top:6px"><input id="by" placeholder="Measured by" style="flex:1"><input id="chk" placeholder="Checked by" style="flex:1"></div>
+  </fieldset>
+</aside>
+<section class="view">
+  <div class="toolbar"><button class="tiny" id="zoomOut">−</button><button class="tiny" id="zoomIn">+</button><button class="tiny" id="zoomFit">Fit</button><span class="xy" id="xy"></span><span class="mode" id="modeTag">PAN / SELECT</span></div>
+  <div id="viewer" class="grab"><div id="sizer"><div id="inner"><canvas id="pg"></canvas><svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg></div></div><div id="empty">Load a drawing PDF to start, or press “Load sample sheet”.</div></div>
+  <div id="dims"><table id="rows"><thead><tr><th>#</th><th>Section</th><th>BQ ref</th><th>Item</th><th>Location / remark</th><th class="num">Nos</th><th class="num">L</th><th class="num">W</th><th class="num">D</th><th class="num" title="Working space each side, m">WS</th><th class="num" title="Side slope, horizontal per 1 vertical">Slope 1:</th><th class="num">Area</th><th class="num">Factor</th><th class="num">Qty</th><th>Unit</th><th>Ddt</th><th>Basis</th><th>Sheet</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+</main>
+<div id="live" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askMsg" hidden><div class="box"><p id="askMsg"></p><div class="row"><button id="askNo">No</button><button id="askYes" class="primary">Yes</button></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module">
+"use strict";
+import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
+import { pageTextItems, pageGeometry } from "../earthworks/pdfgeom.js";
+import { parseSpotLevels, scaleFromDeclared, toCSV } from "../earthworks/engine.js";
+import { buildIndex, snap, shapeAt, pathNear, runFrom, similarShapes, orientedSize, polylineLength, ringArea, centroid, rowQty, rowFormula, abstract, scalesOnSheet, parseSizeText, calcCell, cutParts } from "../earthworks/measure.js";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+// Messages and questions are drawn in the page: browser alert/confirm boxes and direct downloads are blocked where the tool runs embedded.
+function say(msg, ms = 7000) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { t.hidden = true; }, ms); }
+function ask(msg, yes = "Yes", no = "No") { return new Promise(res => { const m = $("#ask"); $("#askMsg").textContent = msg; $("#askYes").textContent = yes; $("#askNo").textContent = no; m.hidden = false; const done = v => { m.hidden = true; res(v); }; $("#askYes").onclick = () => done(true); $("#askNo").onclick = () => done(false); $("#askYes").focus(); }); }
+const saver = window.claude && typeof window.claude.use === "function" ? Promise.resolve(window.claude.use("downloads")).catch(() => null) : null; // host-provided save, when embedded
+const PALETTE = ["#c85a10", "#1f6fb0", "#2e7d4f", "#8a3fa0", "#b3402e", "#0e7c86", "#946200", "#4a5bb5", "#a03468", "#4f6f1f"];
+const state = { file: null, doc: null, pageNo: 1, vp: null, rs: 1.5, geom: null, index: null, items: [], levels: [], mPerPt: null, scaleSrc: "", pageScales: {}, pageDwg: {}, rows: [], sel: null, mode: "pan", draft: [], zoom: 1, pick: null, calib: [], nextId: 1, lib: [] };
+const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
+const fmt = (v, d = 2) => v == null || v === "" || !isFinite(v) ? "" : Number(v).toLocaleString("en-SG", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const colourOf = r => { const k = (r.section || "") + "|" + (r.item || ""); let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+
+// ---------- loading ----------
+async function openPdf(bytes, name) {
+  state.doc = await pdfjsLib.getDocument({ data: bytes }).promise; state.file = name; state.pageScales = {}; state.pageDwg = {};
+  $("#page").innerHTML = Array.from({ length: state.doc.numPages }, (_, i) => `<option value="${i + 1}">p${i + 1}</option>`).join("");
+  try { const saved = JSON.parse(localStorage.getItem("kkl_to_" + name) || "null"); if (saved && saved.rows && saved.rows.length && await ask(`Reopen the take-off saved in this browser for ${name} (${saved.rows.length} rows)?`, "Reopen", "Start fresh")) applyProject(saved, true); else if (state.rows.length && !(await ask("Keep the rows already measured on the previous drawing?", "Keep them", "Start a new list"))) state.rows = []; } catch (e) {}
+  await loadPage(1);
+}
+$("#file").addEventListener("change", async e => { const f = e.target.files[0]; if (f) await openPdf(new Uint8Array(await f.arrayBuffer()), f.name); });
+function sampleBytes(name) { if (window.__KT_SAMPLES && window.__KT_SAMPLES[name]) { const bin = atob(window.__KT_SAMPLES[name]); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return Promise.resolve(u8); } return fetch("../earthworks/" + name).then(r => { if (!r.ok) throw new Error(name + ": " + r.status); return r.arrayBuffer(); }).then(b => new Uint8Array(b)); }
+$("#loadSample").addEventListener("click", async () => { try { await openPdf(await sampleBytes("sample_takeoff.pdf"), "sample_takeoff.pdf"); } catch (e) { say("Could not load the sample: " + e.message); } });
+$("#page").addEventListener("change", e => loadPage(+e.target.value));
+async function loadPage(no) {
+  state.pageNo = no; $("#page").value = no; const page = await state.doc.getPage(no); const base = page.getViewport({ scale: 1 });
+  state.rs = Math.max(1, Math.min(2.5, 5200 / Math.max(base.width, base.height))); const vp = page.getViewport({ scale: state.rs }); state.vp = vp;
+  const canvas = $("#pg"); canvas.width = vp.width; canvas.height = vp.height; const ov = $("#ov"); ov.setAttribute("width", vp.width); ov.setAttribute("height", vp.height); ov.setAttribute("viewBox", `0 0 ${vp.width} ${vp.height}`);
+  $("#empty").hidden = true; await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+  state.items = await pageTextItems(page); state.geom = await pageGeometry(page, pdfjsLib.OPS); state.index = buildIndex(state.geom.paths);
+  state.levels = parseSpotLevels(state.items, { min: -60, max: 300 }); state.pageArea = base.width * base.height;
+  const closed = state.geom.paths.filter(p => p.closed).length;
+  $("#geoStat").innerHTML = state.geom.paths.length ? `<b>${state.geom.paths.length.toLocaleString()}</b> lines · <b>${closed.toLocaleString()}</b> outlines · ${state.items.length.toLocaleString()} texts` : `<b style="color:var(--bad)">no line work: scanned sheet, trace only</b>`;
+  if (!state.pageDwg[no]) { const hit = state.items.map(i => i.str).join(" ").match(/(?:DRAWING|DWG)\.?\s*(?:NO|NUMBER)\.?\s*:?\s*([A-Z0-9][A-Z0-9_\-\/\.]{2,40})(?:\s+REV(?:ISION)?\.?\s*:?\s*([A-Z0-9]{1,3})\b)?/i); state.pageDwg[no] = hit ? hit[1] + (hit[2] ? " Rev " + hit[2] : "") : ""; }
+  $("#dwg").value = state.pageDwg[no];
+  setupScale(); state.draft = []; state.calib = []; fit(); draw(); renderRows(); status();
+}
+$("#dwg").addEventListener("change", () => { state.pageDwg[state.pageNo] = $("#dwg").value.trim(); for (const r of state.rows) if (r.file === state.file && r.page === state.pageNo) r.dwg = state.pageDwg[state.pageNo]; saveLocal(); });
+// ---------- scale ----------
+function setupScale() {
+  const sc = scalesOnSheet(state.items); const saved = state.pageScales[state.pageNo];
+  $("#scaleChips").innerHTML = sc.distinct.map(n => `<button class="tiny" data-s="${n}" title="${sc.counts[n]} time(s) on this sheet">1:${n}</button>`).join("");
+  $$("#scaleChips button").forEach(b => b.addEventListener("click", () => setScale(scaleFromDeclared(+b.dataset.s), "1:" + b.dataset.s + " (written on sheet)")));
+  if (saved) setScale(saved.mPerPt, saved.src, true);
+  else if (sc.distinct.length) { const title = sc.all.find(o => /scale/i.test(o.text)) || sc.all[0]; const n = sc.distinct.length === 1 ? sc.distinct[0] : title.scale; setScale(scaleFromDeclared(n), `1:${n} (written on sheet${sc.distinct.length > 1 ? "; " + sc.distinct.length + " scales on this sheet, check which applies" : ""}), not yet checked`); }
+  else { state.mPerPt = null; state.scaleSrc = ""; $("#scaleStat").innerHTML = `<b style="color:var(--bad)">not set</b>: enter 1:n or set by two clicks`; }
+}
+function setScale(m, src, quiet) {
+  const mine = state.rows.filter(r => r.file === state.file && r.page === state.pageNo), n1 = Math.round(m / scaleFromDeclared(1)); const stale = mine.filter(r => r.geo && r.geo.length && r.meas && Math.abs(r.mPerPt / m - 1) > 1e-4);
+  for (const r of mine) if (Math.abs((r.mPerPt || m) / m - 1) <= 1e-4) { r.scale = n1; r.scaleSrc = src; }
+  state.mPerPt = m; state.scaleSrc = src; state.pageScales[state.pageNo] = { mPerPt: m, src }; $("#scaleStat").innerHTML = `<b>1:${n1}</b> · ${esc(src)}`; $("#declared").value = n1; if (!quiet) { renderRows(); status(); saveLocal(); }
+  if (quiet || !stale.length) return Promise.resolve(false);
+  return ask(`${stale.length} row(s) on this sheet were measured at another scale. Re-measure them at 1:${n1}? Typed widths, depths and factors stay as they are.`, "Re-measure", "Leave as measured").then(yes => { if (!yes) return false;
+    for (const r of stale) { const k = m / r.mPerPt;
+      if (r.meas === "len") r.L = r2(r.L * k); else if (r.meas === "rect") { r.L = r2(r.L * k); r.W = r2(r.W * k); } else if (r.meas === "area") { const g = r.geo[0]; r.area = r2(ringArea(g.pts) * m * m); r.P = r2(polylineLength(g.pts, true) * m); }
+      r.mPerPt = m; r.scale = n1; r.scaleSrc = src; r.working = (r.working || "") + ` · re-measured at 1:${n1}`; }
+    renderRows(); status(); saveLocal(); return true; }); }
+$("#useDeclared").addEventListener("click", () => { const n = +$("#declared").value; if (n >= 1) setScale(scaleFromDeclared(n), `1:${n} (entered)`); });
+$("#calibBtn").addEventListener("click", () => { state.calib = []; setMode("calib"); });
+// ---------- view ----------
+const toPx = p => state.vp.convertToViewportPoint(p[0], p[1]), toPdf = (px, py) => state.vp.convertToPdfPoint(px, py);
+function setZoom(z, cx, cy) { const v = $("#viewer"); const old = state.zoom; z = Math.max(0.05, Math.min(12, z)); if (cx == null) { cx = v.clientWidth / 2; cy = v.clientHeight / 2; }
+  const ux = (v.scrollLeft + cx) / old, uy = (v.scrollTop + cy) / old; state.zoom = z; $("#inner").style.transform = `scale(${z})`; $("#sizer").style.width = $("#pg").width * z + "px"; $("#sizer").style.height = $("#pg").height * z + "px"; v.scrollLeft = ux * z - cx; v.scrollTop = uy * z - cy; }
+function fit() { const v = $("#viewer"); state.zoom = 1; setZoom(Math.min((v.clientWidth - 6) / $("#pg").width, (v.clientHeight - 6) / $("#pg").height)); v.scrollLeft = 0; v.scrollTop = 0; }
+$("#zoomIn").addEventListener("click", () => setZoom(state.zoom * 1.3)); $("#zoomOut").addEventListener("click", () => setZoom(state.zoom / 1.3)); $("#zoomFit").addEventListener("click", fit);
+$("#viewer").addEventListener("wheel", e => { if (!state.vp) return; e.preventDefault(); const r = $("#viewer").getBoundingClientRect(); setZoom(state.zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+let drag = null;
+$("#viewer").addEventListener("mousedown", e => { if (e.button === 1 || (e.button === 0 && state.mode === "pan" && !e.target.closest("[data-row]"))) { drag = { x: e.clientX, y: e.clientY, l: $("#viewer").scrollLeft, t: $("#viewer").scrollTop, moved: false }; e.preventDefault(); } });
+window.addEventListener("mousemove", e => { if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; $("#viewer").scrollLeft = drag.l - dx; $("#viewer").scrollTop = drag.t - dy; } });
+window.addEventListener("mouseup", () => { drag = null; });
+const MODE_TEXT = { pan: "PAN / SELECT", shape: "PICK SHAPE: click inside an outline", run: "PICK RUN: click a drawn line", area: "TRACE AREA: click corners, Enter to finish", length: "TRACE LENGTH: click along it, Enter to finish", count: "COUNT: click each one, Enter to finish", calib: "SCALE: click the two ends of a known distance", level: "PICK LEVEL: click a level written on the sheet" };
+function setMode(m) { state.mode = m; state.draft = []; $("#modeTag").textContent = MODE_TEXT[m]; $$(".tools button").forEach(b => b.classList.toggle("on", b.dataset.mode === m)); $("#viewer").className = m === "pan" ? "grab" : "cross"; $("#finish").disabled = !["area", "length", "count"].includes(m); $("#live").hidden = true; draw(); }
+$$(".tools button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+$("#finish").addEventListener("click", finishDraft);
+document.addEventListener("keydown", e => { if (e.target.matches("input,select,textarea")) return; if (e.key === "Escape") { state.draft = []; state.calib = []; setMode("pan"); } else if (e.key === "Enter") finishDraft(); else if (e.key === "Backspace" && state.draft.length) { state.draft.pop(); draw(); } });
+function eventPoint(e) { const r = $("#inner").getBoundingClientRect(); const [x, y] = toPdf((e.clientX - r.left) / state.zoom, (e.clientY - r.top) / state.zoom); return [x, y]; }
+function snapped(p) { if (!$("#optSnap").checked || !state.index) return p; const s = snap(state.index, p[0], p[1], 7 / (state.zoom * state.rs)); return [s.x, s.y]; }
+// ---------- the item template ----------
+const tmpl = () => ({ section: $("#tSection").value.trim(), client: $("#tClient").value.trim(), item: $("#tItem").value.trim(), unit: $("#tUnit").value, W: $("#tW").value, D: $("#tD").value, factor: $("#tF").value, ws: +$("#tWS").value || 0, slope: +$("#tSlope").value || 0, deduct: $("#tDeduct").checked });
+function remember() { const t = tmpl(); if (!t.item) return; const i = state.lib.findIndex(l => l.section === t.section && l.item === t.item && l.unit === t.unit); if (i >= 0) state.lib.splice(i, 1); state.lib.unshift(t); state.lib = state.lib.slice(0, 24); try { localStorage.setItem("kkl_to_lib", JSON.stringify(state.lib)); } catch (e) {} renderLib(); }
+function renderLib() { $("#lib").innerHTML = state.lib.map((l, i) => `<button class="tiny" data-i="${i}" title="${esc(l.section)} · ${esc(l.unit)}"><span class="sw" style="background:${colourOf(l)}"></span>${esc(l.item.slice(0, 26))}</button>`).join("");
+  $$("#lib button").forEach(b => b.addEventListener("click", () => { const l = state.lib[+b.dataset.i]; $("#tSection").value = l.section; $("#tClient").value = l.client || ""; $("#tItem").value = l.item; $("#tUnit").value = l.unit; $("#tW").value = l.W ?? ""; $("#tD").value = l.D ?? ""; $("#tF").value = l.factor ?? ""; $("#tWS").value = l.ws || ""; $("#tSlope").value = l.slope || ""; $("#tDeduct").checked = !!l.deduct; }));
+  $("#secList").innerHTML = [...new Set(state.lib.map(l => l.section).concat(state.rows.map(r => r.section)))].filter(Boolean).map(v => `<option value="${esc(v)}">`).join(""); $("#itemList").innerHTML = [...new Set(state.lib.map(l => l.item))].map(v => `<option value="${esc(v)}">`).join(""); }
+$("#lvApply").addEventListener("click", () => { const t = parseFloat($("#lvTop").value), b = parseFloat($("#lvBot").value), x = parseFloat($("#lvExtra").value) || 0; if (isFinite(t) && isFinite(b)) $("#tD").value = `${t}-${b}${x ? (x > 0 ? "+" : "") + x : ""}`; });
+$("#pickTop").addEventListener("click", () => { state.pick = "lvTop"; setMode("level"); }); $("#pickBot").addEventListener("click", () => { state.pick = "lvBot"; setMode("level"); });
+// ---------- making rows ----------
+const VOL = u => u === "m3" || u === "t";
+function needScale() { if (state.mPerPt) return true; say("Set the scale first (panel 2)."); return false; }
+/** Put a typed dimension on a row: the value, and the build-up when it was typed as arithmetic. False when the text is not a number. */
+function setDim(row, f, text) { const fx = row.fx || (row.fx = {}); if (String(text ?? "").trim() === "") { row[f] = ""; delete fx[f]; return true; } const c = calcCell(text); if (!c) return false; row[f] = c.value; if (c.expr) fx[f] = c.expr; else delete fx[f]; return true; }
+function addRow(part, geo) {
+  const t = tmpl(); const row = { id: state.nextId++, section: t.section, client: t.client, item: t.item || "(unnamed item)", desc: "", basis: "MEASURED", working: "", dwg: state.pageDwg[state.pageNo] || "", unit: t.unit, nos: "", L: "", W: "", D: "", ws: "", slope: "", area: "", factor: "", deduct: t.deduct, file: state.file, page: state.pageNo, scale: Math.round(state.mPerPt / scaleFromDeclared(1)), scaleSrc: state.scaleSrc, mPerPt: state.mPerPt, geo, ...part };
+  if (row.unit === "m3" || row.unit === "m2") { if (t.ws) row.ws = t.ws; if (t.slope && row.unit === "m3") row.slope = t.slope; }
+  setDim(row, "factor", t.factor); if (VOL(row.unit) && row.D === "") setDim(row, "D", t.D); if ((row.unit === "m2" || VOL(row.unit)) && row.area === "" && row.W === "") setDim(row, "W", t.W);
+  state.rows.push(row); state.sel = row.id; remember(); renderRows(); draw(); saveLocal(); const tr = $(`#rows tr[data-id="${row.id}"]`); if (tr) tr.scrollIntoView({ block: "nearest" }); return row;
+}
+/** A picked or traced outline as dims: a rectangle becomes L x W (so the QS sees the dims), anything else an area. */
+function shapeDims(pts, n) { const k = state.mPerPt, t = tmpl(); const a = ringArea(pts) * k * k, per = polylineLength(pts, true) * k; const o = orientedSize(pts); const L = o.L * k, W = o.W * k; const rect = pts.length === 4 && Math.abs(L * W - a) <= 0.005 * a;
+  const many = n > 1 ? `; ${n} identical outlines found on the sheet` : "", how = traced => traced ? `outline traced over ${pts.length} corners` : "outline picked from the drawing's own line work";
+  return traced => { const w0 = how(traced);
+    if (t.unit === "nr") return { nos: n, working: `${w0}${many}` }; if (t.unit === "m") return { nos: n > 1 ? n : "", L: r2(per), meas: "len", desc: "perimeter", working: `${w0}: perimeter ${r2(per)} m${many}` };
+    if (rect) return { nos: n > 1 ? n : "", L: r2(L), W: r2(W), meas: "rect", working: `${w0}: ${r2(L)} x ${r2(W)} m${many}` };
+    return { nos: n > 1 ? n : "", area: r2(a), P: r2(per), meas: "area", working: `${w0}: ${r2(a)} m², perimeter ${r2(per)} m${many}` }; }; }
+function lineDims(lenPt, working) { const t = tmpl(), L = r2(lenPt * state.mPerPt); if (t.unit === "nr") return { nos: 1, working }; return { L, meas: "len", working: `${working} = ${L} m` }; }
+function finishDraft() {
+  const d = state.draft; if (state.mode === "area" && d.length >= 3 && needScale()) addRow(shapeDims(d, 1)(true), [{ kind: "poly", pts: d.slice() }]);
+  else if (state.mode === "length" && d.length >= 2 && needScale()) addRow(lineDims(polylineLength(d), `length traced over ${d.length} points`), [{ kind: "line", pts: d.slice() }]);
+  else if (state.mode === "count" && d.length) addRow({ nos: d.length, working: `${d.length} counted by clicking each one` }, [{ kind: "pts", pts: d.slice() }]);
+  state.draft = []; draw();
+}
+$("#inner").addEventListener("click", e => {
+  if (!state.vp || (drag && drag.moved)) return; const raw = eventPoint(e), P = state.geom.paths;
+  if (state.mode === "pan") { const el = e.target.closest("[data-row]"); if (el) { const id = +el.dataset.row; if (e.altKey && el.dataset.pt != null) { const row = state.rows.find(r => r.id === id); const g = row.geo.find(q => q.kind === "pts"); if (g) { g.pts.splice(+el.dataset.pt, 1); row.nos = g.pts.length; row.working = (row.working || "").replace(/;? ?\d+ kept after review$/, "") + `; ${g.pts.length} kept after review`; renderRows(); draw(); saveLocal(); } } else select(id); } return; }
+  if (state.mode === "calib") { state.calib.push(snapped(raw)); if (state.calib.length === 2) { const dpt = Math.hypot(state.calib[1][0] - state.calib[0][0], state.calib[1][1] - state.calib[0][1]); const known = +$("#calibDist").value;
+      if (known > 0) setScale(known / dpt, `set by two clicks over ${known} m`); else if (state.mPerPt) { const m = dpt * state.mPerPt; state.pageScales[state.pageNo] = { mPerPt: state.mPerPt, src: state.scaleSrc.replace(/, not yet checked$/, "") + ` · checked: measured ${fmt(m, 3)} m` }; setScale(state.mPerPt, state.pageScales[state.pageNo].src); say(`Measured ${fmt(m, 3)} m at the current scale. If the drawing says otherwise, type the true distance and click the two points again.`, 12000); }
+      state.calib = []; setMode("pan"); } draw(); return; }
+  if (state.mode === "level") { let best = null; for (const l of state.levels) { const d = Math.hypot(l.x - raw[0], l.y - raw[1]); if (d < 40 && (!best || d < best.d)) best = { d, l }; } if (best) { $("#" + state.pick).value = best.l.value; setMode("pan"); } return; }
+  if (!needScale()) return;
+  if (state.mode === "shape") { const pi = shapeAt(state.index, raw[0], raw[1], { maxArea: state.pageArea * 0.6 }); if (pi < 0) return; const all = $("#optSimilar").checked ? similarShapes(state.index, pi) : [pi]; addRow(shapeDims(P[pi].pts, all.length)(false), all.map(i => ({ kind: "poly", pts: P[i].pts }))); return; }
+  if (state.mode === "run") { const pi = pathNear(state.index, raw[0], raw[1], 7 / (state.zoom * state.rs)); if (pi < 0) return; const r = runFrom(state.index, pi); addRow(lineDims(r.length, r.paths.length > 1 ? `run of ${r.paths.length} joined lines picked from the drawing` : "line picked from the drawing"), [{ kind: "line", pts: r.pts }]); return; }
+  if (["area", "length"].includes(state.mode)) { state.draft.push(snapped(raw)); draw(); return; }
+  if (state.mode === "count") { state.draft.push(raw); draw(); }
+});
+$("#inner").addEventListener("dblclick", e => { if (["area", "length"].includes(state.mode)) { e.preventDefault(); state.draft.pop(); finishDraft(); } });
+$("#inner").addEventListener("mousemove", e => {
+  if (!state.vp) return; const raw = eventPoint(e), k = state.mPerPt, live = $("#live"); let msg = "", hov = "";
+  $("#xy").textContent = k ? `x ${fmt(raw[0] * k)}  y ${fmt(raw[1] * k)} m` : "";
+  if (state.mode === "shape" && state.index) { const pi = shapeAt(state.index, raw[0], raw[1], { maxArea: state.pageArea * 0.6 }); if (pi >= 0) { const p = state.geom.paths[pi]; hov = `<polygon points="${p.pts.map(q => toPx(q).join(",")).join(" ")}" fill="rgba(200,90,16,.18)" stroke="#c85a10" stroke-width="${2 / state.zoom}"/>`; if (k) { const o = orientedSize(p.pts); msg = `${fmt(p.area * k * k)} m² · ${fmt(o.L * k, 3)} x ${fmt(o.W * k, 3)} m`; } } }
+  else if (state.mode === "run" && state.index) { const pi = pathNear(state.index, raw[0], raw[1], 7 / (state.zoom * state.rs)); if (pi >= 0) { const r = runFrom(state.index, pi); hov = `<polyline points="${r.pts.map(q => toPx(q).join(",")).join(" ")}" fill="none" stroke="#c85a10" stroke-width="${4 / state.zoom}" stroke-opacity=".6"/>`; if (k) msg = `${fmt(r.length * k, 3)} m · ${r.paths.length} line${r.paths.length > 1 ? "s" : ""}`; } }
+  else if (["area", "length", "calib"].includes(state.mode)) { const s = snapped(raw), pts = (state.mode === "calib" ? state.calib : state.draft).concat([s]); const [sx, sy] = toPx(s); hov = `<circle cx="${sx}" cy="${sy}" r="${5 / state.zoom}" fill="none" stroke="#c85a10" stroke-width="${1.5 / state.zoom}"/>` + (pts.length > 1 ? `<polyline points="${pts.map(q => toPx(q).join(",")).join(" ")}" fill="none" stroke="#c85a10" stroke-width="${1.5 / state.zoom}" stroke-dasharray="${5 / state.zoom}"/>` : "");
+    if (k && pts.length > 1) msg = state.mode === "area" && pts.length > 2 ? `${fmt(ringArea(pts) * k * k)} m² · last ${fmt(Math.hypot(pts.at(-1)[0] - pts.at(-2)[0], pts.at(-1)[1] - pts.at(-2)[1]) * k, 3)} m` : `${fmt(polylineLength(pts) * k, 3)} m`; }
+  $("#hover").innerHTML = hov; live.hidden = !msg; if (msg) { live.textContent = msg; live.style.left = e.clientX + 14 + "px"; live.style.top = e.clientY + 14 + "px"; }
+});
+$("#inner").addEventListener("mouseleave", () => { $("#live").hidden = true; const h = $("#hover"); if (h) h.innerHTML = ""; });
+// count a tag written on the sheet
+$("#tagBtn").addEventListener("click", () => { const tag = $("#tagText").value.trim(); if (!tag || !state.vp) return; const re = new RegExp("(^|[^A-Za-z0-9])" + tag.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[A-Za-z0-9]*") + "(?![A-Za-z0-9])", "i"); const pts = state.items.filter(it => re.test(it.str)).map(it => [it.x, it.y]);
+  if (!pts.length) { say(`“${tag}” is not written on this sheet.`); return; } if (!$("#tItem").value) $("#tItem").value = tag; const keep = $("#tUnit").value; $("#tUnit").value = "nr"; addRow({ nos: pts.length, desc: "alt-click a marker to drop one (schedule, legend)", working: `tag "${tag}" found ${pts.length} times in the sheet text` }, [{ kind: "pts", pts }]); $("#tUnit").value = keep; });
+// ---------- drawing the overlay ----------
+function draw() {
+  const ov = $("#ov"); if (!state.vp) return; const z = state.zoom; let s = "";
+  for (const r of state.rows) { if (r.page !== state.pageNo || r.file !== state.file) continue; const c = colourOf(r), sel = r.id === state.sel, sw = (sel ? 3 : 1.6);
+    for (const g of r.geo || []) { if (g.kind === "poly") s += `<polygon data-row="${r.id}" points="${g.pts.map(q => toPx(q).join(",")).join(" ")}" fill="${c}" fill-opacity="${sel ? .38 : .2}" stroke="${c}" stroke-width="${sw}"/>`;
+      else if (g.kind === "line") s += `<polyline data-row="${r.id}" points="${g.pts.map(q => toPx(q).join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="${sw * 2}" stroke-opacity=".75" stroke-linecap="round"/>`;
+      else g.pts.forEach((q, i) => { const [x, y] = toPx(q); s += `<circle data-row="${r.id}" data-pt="${i}" cx="${x}" cy="${y}" r="7" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="${sw}"/>`; }); }
+    const first = r.geo && r.geo[0]; if (first) { const [x, y] = toPx(first.kind === "pts" ? first.pts[0] : centroid(first.pts)); s += `<text x="${x}" y="${y}" font-size="${Math.max(11, state.vp.width / 190)}" font-weight="700" font-family="Segoe UI,Arial,sans-serif" fill="${c}" stroke="#fff" stroke-width="3" paint-order="stroke" text-anchor="middle" pointer-events="none">${r.id}</text>`; } }
+  const d = state.draft; if (d.length) { const pts = d.map(q => toPx(q)); if (state.mode === "count") s += pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="#c85a10" fill-opacity=".5" stroke="#c85a10"/><text x="${p[0] + 9}" y="${p[1] - 6}" font-size="11" fill="#c85a10" font-weight="700">${i + 1}</text>`).join(""); else s += `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="${state.mode === "area" ? "rgba(200,90,16,.15)" : "none"}" stroke="#c85a10" stroke-width="2"/>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#c85a10"/>`).join(""); }
+  if (state.calib.length) s += state.calib.map(q => { const [x, y] = toPx(q); return `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="#2e7d4f" stroke-width="2"/>`; }).join("");
+  ov.innerHTML = s + `<g id="hover" pointer-events="none"></g>`;
+}
+function select(id) { state.sel = id; renderRows(); draw(); const r = state.rows.find(q => q.id === id); if (r && r.page !== state.pageNo && r.file === state.file) loadPage(r.page); }
+// ---------- dims list ----------
+const NUMF = ["nos", "L", "W", "D", "ws", "slope", "area", "factor"];
+const qtyTip = r => { if (r.unit !== "m3" || !(+r.ws || +r.slope)) return ""; const p = cutParts(r); return p ? `net ${fmt(p.net)} + working space ${fmt(p.wsVol)} + slope ${fmt(p.slopeVol)} m³` : "open cut needs L x W, or an area with its perimeter, and a depth"; };
+function renderRows() {
+  const tb = $("#rows tbody"); const WCLS = { section: "w-sec", client: "w-ref", item: "w-item", desc: "w-desc" }; const cell = (r, f, n) => `<td class="${n ? "w-n" : WCLS[f] || ""}"><input class="${n ? "n" : ""}${n && r.fx && r.fx[f] ? " fx" : ""}" data-f="${f}" value="${esc(r[f] ?? "")}"${n ? ' inputmode="decimal"' : ""}${n && r.fx && r.fx[f] ? ` title="= ${esc(r.fx[f])}"` : ""}></td>`;
+  tb.innerHTML = state.rows.map(r => { const q = rowQty(r); return `<tr data-id="${r.id}" class="${r.id === state.sel ? "sel" : ""}"><td class="pad"><span class="sw" style="background:${colourOf(r)}"></span>${r.id}</td>${cell(r, "section")}${cell(r, "client")}${cell(r, "item")}${cell(r, "desc")}${NUMF.map(f => cell(r, f, true)).join("")}<td class="qty ${q == null ? "bad" : ""}" title="${esc(qtyTip(r))}">${q == null ? "incomplete" : fmt(q)}</td><td><select data-f="unit">${["m3", "m2", "m", "nr", "t"].map(u => `<option${u === r.unit ? " selected" : ""}>${u}</option>`).join("")}</select></td><td class="pad"><input type="checkbox" data-f="deduct"${r.deduct ? " checked" : ""}></td><td><select data-f="basis">${["MEASURED", "WORKED OUT", "ASSUMED", "TO CONFIRM"].map(u => `<option${u === (r.basis || "MEASURED") ? " selected" : ""}>${u}</option>`).join("")}</select></td><td class="pad" title="${esc(r.file)} · ${esc(r.scaleSrc)}&#10;${esc(r.working || "")}">${esc(r.dwg || "p" + r.page)} · 1:${r.scale}</td><td class="act"><button class="tiny" data-del="${r.id}" title="Delete row">✕</button> <button class="tiny" data-dup="${r.id}" title="Copy as a new row without geometry (same dims for another item)">⧉</button></td></tr>`; }).join("") || `<tr><td class="pad hint" colspan="17">Rows appear here as you measure. Every cell can be edited; the quantity follows the unit: nr = nos, m = nos × L, m² = nos × (area or L × W), m³ = that × D, t = m³ with the density as factor; all × factor.</td></tr>`;
+  tb.querySelectorAll("tr[data-id]").forEach(tr => { const id = +tr.dataset.id, row = state.rows.find(r => r.id === id);
+    tr.addEventListener("focusin", () => { if (state.sel !== id) { state.sel = id; $$("#rows tr.sel").forEach(x => x.classList.remove("sel")); tr.classList.add("sel"); draw(); } });
+    tr.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; if (NUMF.includes(f)) { if (!setDim(row, f, inp.value)) { say(`“${inp.value}” is not a number or a sum like 1.5+0.3.`); inp.value = row[f] ?? ""; return; } inp.value = row[f]; const x = row.fx && row.fx[f]; inp.classList.toggle("fx", !!x); inp.title = x ? "= " + x : ""; } else row[f] = f === "deduct" ? inp.checked : inp.value; const q = rowQty(row), td = tr.querySelector(".qty"); td.textContent = q == null ? "incomplete" : fmt(q); td.classList.toggle("bad", q == null); td.title = qtyTip(row); renderAbstract(); if (["section", "item"].includes(f)) draw(); saveLocal(); }));
+    tr.querySelector("[data-del]").addEventListener("click", () => { state.rows = state.rows.filter(r => r.id !== id); if (state.sel === id) state.sel = null; renderRows(); draw(); saveLocal(); });
+    tr.querySelector("[data-dup]").addEventListener("click", () => { const t = tmpl(); const c = { ...row, id: state.nextId++, geo: [], section: t.section || row.section, item: t.item && t.item !== row.item ? t.item : row.item + " (copy)", unit: t.unit, client: t.client || row.client, deduct: t.deduct, basis: "WORKED OUT", desc: row.desc, working: `dimensions as row ${row.id}` }; c.fx = { ...(row.fx || {}) }; if (t.D !== "") setDim(c, "D", t.D); if (t.factor !== "") setDim(c, "factor", t.factor); state.rows.splice(state.rows.indexOf(row) + 1, 0, c); state.sel = c.id; renderRows(); saveLocal(); }); });
+  renderAbstract();
+}
+function renderAbstract() {
+  const ab = abstract(state.rows); const has = state.rows.length > 0; $("#xlsx").disabled = $("#csv").disabled = !has; $("#png").disabled = !state.vp;
+  $("#abs tbody").innerHTML = ab.map(a => `<tr><td class="pad"><span class="sw" style="background:${colourOf(a)}"></span>${esc(a.item)}${a.section ? `<br><span class="hint" style="margin:0">${esc(a.section)}</span>` : ""}</td><td class="qty ${a.incomplete ? "bad" : ""}">${fmt(a.qty)}${a.incomplete ? " +?" : ""}</td><td class="pad">${a.unit}</td></tr>`).join("") || `<tr><td class="pad hint" colspan="3">nothing measured yet</td></tr>`;
+}
+// ---------- export ----------
+function showText(name, content, note) { const box = document.createElement("div"); box.style.cssText = "position:fixed;inset:8% 10%;background:var(--card);border:2px solid var(--ink);z-index:50;display:flex;flex-direction:column;padding:12px;gap:8px"; box.innerHTML = `<div class="row"><b style="flex:1">${esc(name)}</b><button class="tiny" id="cpy">Copy</button><button class="tiny" id="cls">Close</button></div><p class="hint" style="margin:0">${esc(note)}</p><textarea style="flex:1;font:12px Consolas,monospace"></textarea>`; box.querySelector("textarea").value = content; document.body.appendChild(box); box.querySelector("#cls").onclick = () => box.remove(); box.querySelector("#cpy").onclick = () => navigator.clipboard.writeText(content).then(() => say("Copied."), () => say("Select the text and copy it.")); }
+async function download(name, content, mime) {
+  if (saver) { // embedded: the host saves the file after the user confirms
+    const dl = await Promise.race([saver, new Promise(r => setTimeout(() => r(null), 4000))]);
+    if (dl) { try { await dl.save({ filename: name, data: content }); say("Saved " + name); } catch (e) { if (e && e.code === "declined") return; if (typeof content === "string") showText(name, content, "This file could not be saved here; copy the text instead."); else say(`${name} could not be saved here (${(e && e.code) || "unavailable"}).`); } return; }
+    if (typeof content === "string") showText(name, content, "Saving files is not available in this view; copy the text instead."); else say("Saving files is not available in this view. Open the tool in a browser tab to save " + name + "."); return; }
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+const base = () => (state.file || "takeoff").replace(/\.pdf$/i, "");
+const HOW = r => { const g = (r.geo || [])[0]; if (!g) return "Follows from the row it copies; check the depth, thickness or factor used."; if (g.kind === "pts") return "Count the marked symbols or tags on the mark-up sheet."; if (g.kind === "line") return "Measure along the coloured line on the mark-up sheet at the stated scale."; return "Measure the coloured outline on the mark-up sheet at the stated scale."; };
+const dimsText = r => { const p = []; if (r.nos !== "" && r.nos != null) p.push(r.nos + " nr"); if (r.area !== "" && r.area != null) p.push(r.area + " m²"); else { if (r.L !== "" && r.L != null) p.push(r.L + " m"); if (r.W !== "" && r.W != null) p.push(r.W + " m"); } if (r.D !== "" && r.D != null && VOL(r.unit)) p.push(r.D + " m deep/thk" + (r.fx && r.fx.D ? ` (= ${r.fx.D})` : "")); if (r.factor !== "" && r.factor != null) p.push("factor " + r.factor); let out = p.join(" x "); const tip = qtyTip(r); if (tip) out += ` · open cut${+r.ws ? ", working space " + r.ws + " m" : ""}${+r.slope ? ", sides 1:" + r.slope : ""}: ${tip}`; return out; };
+function flatRows() { return state.rows.map(r => ({ ref: "TO-" + String(r.id).padStart(3, "0"), section: r.section, client_item: r.client || "", description: r.item, location: (r.deduct ? "DEDUCT: " : "") + (r.desc || ""), nos: r.nos, L: r.L, W: r.W, D: r.D, working_space: r.ws ?? "", slope: r.slope ?? "", area: r.area, perimeter: r.P ?? "", factor: r.factor, qty: rowQty(r), unit: r.unit, basis: r.basis || "MEASURED", drawing: r.dwg || r.file, file: r.file, page: r.page, scale: "1:" + r.scale, scale_basis: r.scaleSrc, working: [r.working, dimsText(r)].filter(Boolean).join(" · ") })); }
+$("#csv").addEventListener("click", () => { const rows = flatRows().map(r => ({ ...r, qty: r.qty == null ? "" : r3(r.qty) })); download(base() + "_takeoff.csv", toCSV(rows, Object.keys(rows[0])), "text/csv;charset=utf-8"); });
+function workbook() {
+  const wb = XLSX.utils.book_new(); const n0 = 5, last = state.rows.length + n0 - 1, by = $("#by").value || "—", chk = $("#chk").value || "—", today = new Date().toLocaleDateString("en-SG");
+  // Register: the QS-check layout, quantities linked to the Dims sheet
+  const reg = [[`Take-off quantities for QS check: ${state.file || ""}`], [`Measured by ${by} · ${today} · quantities only, no prices. Yellow columns are for the checking QS. Do not insert or sort rows; add missing items under the table.`], [],
+    ["Ref", "Section", "Client item", "Description", "Unit", "Our quantity", "Basis", "Drawing and revision", "Where on the drawing", "How to measure it", "Our working", "Take-off mark-up sheet / page", "QS's own quantity (QS fills)", "QS comment (QS fills)", "QS name + date (QS fills)", "Reply (take-off)", "Status"]];
+  state.rows.forEach((r, i) => { const n = i + n0, q = rowQty(r); reg.push(["TO-" + String(r.id).padStart(3, "0"), r.section, r.client || "", r.item, r.unit, q == null ? null : { t: "n", f: `Dims!M${n}`, v: r3(q) }, q == null ? "NOT MEASURED YET" : (r.basis || "MEASURED"), r.dwg || r.file, (r.deduct ? "DEDUCT: " : "") + (r.desc || ""), HOW(r), [r.working, dimsText(r), `scale 1:${r.scale} (${r.scaleSrc})`].filter(Boolean).join(" · "), `${base()}_p${r.page}_marked.png, mark ${r.id}`, null, null, null, null, "OPEN"]); });
+  const ws = XLSX.utils.aoa_to_sheet(reg); ws["!cols"] = [9, 16, 11, 36, 6, 13, 13, 22, 26, 34, 60, 30, 16, 26, 18, 22, 9].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, "Quantities");
+  // Dims: one line per measurement, squared by formula
+  const L = { nos: "G", L: "H", W: "I", D: "J", area: "K", factor: "L", P: "T", ws: "U", slope: "V" }, XF = ["nos", "L", "W", "D", "area", "factor"];
+  const aoa = [[`Dims: ${state.file || ""}`], [`Qty = nos x L (m) | nos x (area or L x W) (m2) | x D (m3, t) | all x factor; blank nos and factor count as 1. Deductions are negative. Open cut (columns T-V): dims are net; the working-space strip and the slope wedge are added by the Qty formula, see the Earthwork sheet.`], [], ["Ref", "Section", "Client item", "Item", "Location / remark", "Ddt", "Nos", "L (m)", "W (m)", "D (m)", "Area (m2)", "Factor", "Qty", "Unit", "Drawing", "File", "Page", "Scale", "Scale basis", "Perimeter (m)", "Working space (m)", "Slope 1:"]];
+  const v = x => x === "" || x == null ? null : x;
+  state.rows.forEach((r, i) => { const n = i + n0, q = rowQty(r); aoa.push(["TO-" + String(r.id).padStart(3, "0"), r.section, r.client || "", r.item, r.desc || "", r.deduct ? "ddt" : null, ...XF.map(f => r.fx && r.fx[f] && v(r[f]) != null ? { t: "n", f: r.fx[f], v: +r[f] } : v(r[f])), q == null ? null : { t: "n", f: rowFormula(r, L, n).slice(1), v: r3(q) }, r.unit, r.dwg || "", r.file, r.page, "1:" + r.scale, r.scaleSrc, v(r.P), v(r.ws), v(r.slope)]); });
+  const ws1 = XLSX.utils.aoa_to_sheet(aoa); ws1["!cols"] = [9, 16, 11, 34, 30, 5, 7, 9, 9, 9, 10, 8, 12, 6, 20, 28, 6, 8, 44, 12, 14, 8].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws1, "Dims");
+  // Earthwork: the open-cut rows laid out as the QSs' own earthwork sheet (net, working space, slope, backfill, disposal)
+  const ewRows = state.rows.filter(r => r.unit === "m3" && !r.deduct && cutParts(r) && ((+r.ws || +r.slope) || /excav|trench|\bpit\b|open cut|bulk/i.test(r.section + " " + r.item)));
+  if (ewRows.length) { const F = (f, val) => ({ t: "n", f, v: Math.round(val * 1000) / 1000 });
+    const e = [[`Earthwork: ${state.file || ""}`], ["Dims are net (as drawn). Working space is a strip round the pit, or each side of a trench; the slope wedge is 0.5 x depth x (top centre-line perimeter x slope offset). Backfill = total excavation less the net hole (taken up by the structure); disposal = total less backfill (excavated soil reused; if backfill is imported, disposal = total excavation). Bank volumes, no bulking."],
+      [null, null, "EARTHWORK", null, null, null, null, null, null, null, "WORKING SPACE", null, null, null, "SLOPE", null, null, null, null, null, "RESULTS"],
+      ["Ref", "Description", "Nos", "Area (m2)", "P-Length (m)", "L (m)", "W (m)", "Excav depth (m)", "Area (m2)", "Volume (m3)", "Centre-line peri L (m)", "W.S (m)", "Area (m2)", "Vol (m3)", "Slope 1:", "Slope offset (m)", "Top centre-line peri (m)", "Area (m2)", "Factor", "Vol (m3)", "Structure vol (m3)", "Total excavation (m3)", "Backfill (m3)", "Disposal (m3)", "Drawing", "Kind"]];
+    ewRows.forEach((r, i) => { const n = i + 5, p = cutParts(r), tr = r.meas === "len", nos = v(r.nos) ?? 1, D = +r.D, ws = +r.ws || 0, sl = +r.slope || 0, per = tr ? +r.L : (v(r.P) ?? 2 * (+r.L + +r.W)), K = tr ? per : per + 4 * ws, Q = tr ? 2 * ws : ws, off = tr ? D * sl * 2 : D * sl, U = tr ? K : K + (off + Q) * 4;
+      e.push(["TO-" + String(r.id).padStart(3, "0"), [r.item, r.desc].filter(Boolean).join(" · "), nos, v(r.area), tr ? null : v(r.P), v(r.L), v(r.W), r.fx && r.fx.D ? { t: "n", f: r.fx.D, v: D } : D,
+        F(`C${n}*IF(D${n}<>"",D${n},F${n}*G${n})`, p.net / D), F(`I${n}*H${n}`, p.net),
+        F(tr ? `F${n}` : `IF(E${n}<>"",E${n},(F${n}+G${n})*2)+L${n}*4`, K), tr ? F(`${ws}*2`, Q) : Q, F(`C${n}*K${n}*L${n}`, nos * K * Q), F(`M${n}*H${n}`, p.wsVol),
+        sl || null, F(tr ? `H${n}*O${n}*2` : `H${n}*O${n}`, off), F(tr ? `K${n}` : `K${n}+(P${n}+L${n})*4`, U), F(`C${n}*Q${n}*P${n}`, nos * U * off), 0.5, F(`S${n}*H${n}*R${n}`, p.slopeVol),
+        F(`J${n}`, p.net), F(`J${n}+N${n}+T${n}`, p.total), F(`V${n}-U${n}`, p.total - p.net), F(`V${n}-W${n}`, p.net), r.dwg || r.file, tr ? "trench" : "pit"]); });
+    const last = ewRows.length + 4, tot = c => F(`SUM(${c}5:${c}${last})`, 0); const sum = k => ewRows.reduce((a, r) => a + k(cutParts(r)), 0);
+    const trow = [null, "Total", ...Array(24).fill(null)]; [["J", p => p.net], ["N", p => p.wsVol], ["T", p => p.slopeVol], ["U", p => p.net], ["V", p => p.total], ["W", p => p.total - p.net], ["X", p => p.net]].forEach(([c, k]) => { trow[c.charCodeAt(0) - 65] = F(`SUM(${c}5:${c}${last})`, sum(k)); }); e.push(trow);
+    const wse = XLSX.utils.aoa_to_sheet(e); wse["!cols"] = [9, 38, 6, 10, 11, 8, 8, 10, 10, 11, 13, 8, 10, 10, 8, 10, 13, 10, 7, 10, 12, 13, 11, 11, 20, 8].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, wse, "Earthwork"); }
+  // Abstract by item
+  const ab = abstract(state.rows); const a2 = [["Abstract by item"], [], ["Section", "Item", "Unit", "Qty", "Dims rows"]]; ab.forEach((a, i) => { const n = i + 4; a2.push([a.section, a.item, a.unit, { t: "n", f: `SUMIFS(Dims!$M$${n0}:$M$${last},Dims!$B$${n0}:$B$${last},A${n},Dims!$D$${n0}:$D$${last},B${n},Dims!$N$${n0}:$N$${last},C${n})`, v: r3(a.qty) }, a.rows]); });
+  const ws2 = XLSX.utils.aoa_to_sheet(a2); ws2["!cols"] = [18, 40, 7, 14, 10].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws2, "Abstract");
+  // Drawing list with the scale check per sheet
+  const pages = [...new Set(state.rows.map(r => r.file + "\u0001" + r.page))].map(k => { const [file, page] = k.split("\u0001"); const r = state.rows.find(q => q.file === file && q.page === +page); return [file, +page, r.dwg || "", "1:" + r.scale, /checked|two clicks/.test(r.scaleSrc) ? "scale checked on the sheet" : "NOT scale-checked", r.scaleSrc]; });
+  const ws3 = XLSX.utils.aoa_to_sheet([["Drawing list"], [], ["File", "Page", "Drawing and revision", "Scale used", "Scale check", "Scale basis"], ...pages]); ws3["!cols"] = [34, 6, 24, 10, 26, 60].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws3, "Drawing list");
+  return wb;
+}
+$("#xlsx").addEventListener("click", () => { if (typeof XLSX === "undefined") { say("The Excel library did not load; giving you the CSV instead."); $("#csv").click(); return; } const out = XLSX.write(workbook(), { bookType: "xlsx", type: "array" }); download(base() + "_takeoff.xlsx", new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); });
+$("#png").addEventListener("click", async () => { const c = document.createElement("canvas"); const src = $("#pg"); c.width = src.width; c.height = src.height; const ctx = c.getContext("2d"); ctx.drawImage(src, 0, 0); const h = $("#hover"); if (h) h.innerHTML = "";
+  const svg = new XMLSerializer().serializeToString($("#ov")); const img = new Image(); await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); }); ctx.drawImage(img, 0, 0);
+  const rows = state.rows.filter(r => r.page === state.pageNo && r.file === state.file); const fs = Math.max(16, Math.round(c.width / 150)), lh = Math.round(fs * 1.45); ctx.font = `600 ${fs}px Segoe UI, Arial`; const w = Math.min(c.width - 40, fs * 52), hgt = (rows.length + 2) * lh + 16; ctx.fillStyle = "rgba(255,255,255,.93)"; ctx.fillRect(20, 20, w, hgt); ctx.strokeStyle = "#26292b"; ctx.strokeRect(20, 20, w, hgt); ctx.fillStyle = "#26292b";
+  ctx.fillText(`${state.file} p${state.pageNo} · ${state.scaleSrc} · ${$("#by").value || ""} ${new Date().toLocaleDateString("en-SG")}`.slice(0, 95), 30, 20 + lh); rows.forEach((r, i) => { ctx.fillStyle = colourOf(r); ctx.fillRect(30, 20 + lh * (i + 1.35), fs * 0.8, fs * 0.8); ctx.fillStyle = "#26292b"; const q = rowQty(r); ctx.fillText(`TO-${String(r.id).padStart(3, "0")}  ${r.item}  ${q == null ? "incomplete" : fmt(q) + " " + r.unit}`.slice(0, 90), 34 + fs, 20 + lh * (i + 2)); });
+  c.toBlob(b => download(`${base()}_p${state.pageNo}_marked.png`, b), "image/png"); });
+function project() { return { version: 1, file: state.file, rows: state.rows, pageScales: state.pageScales, pageDwg: state.pageDwg, nextId: state.nextId, by: $("#by").value, chk: $("#chk").value }; }
+function applyProject(p, quiet) { state.rows = p.rows || []; state.pageScales = p.pageScales || {}; state.pageDwg = p.pageDwg || {}; state.nextId = p.nextId || (Math.max(0, ...state.rows.map(r => r.id)) + 1); $("#by").value = p.by || ""; $("#chk").value = p.chk || ""; if (!quiet) { if (state.vp) setupScale(); renderRows(); draw(); } }
+function saveLocal() { try { if (state.file) localStorage.setItem("kkl_to_" + state.file, JSON.stringify(project())); } catch (e) {} }
+$("#saveProj").addEventListener("click", () => { saveLocal(); download(base() + "_takeoff.json", JSON.stringify(project(), null, 1), "application/json"); });
+$("#loadProj").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const p = JSON.parse(await f.text()); if (state.file && p.file && p.file !== state.file && !(await ask(`This take-off was saved for ${p.file}. Apply it to ${state.file}?`, "Apply", "Cancel"))) { e.target.value = ""; return; } applyProject(p); e.target.value = ""; });
+window.addEventListener("beforeunload", saveLocal);
+function status() { $("#tstat").innerHTML = state.file ? `${esc(state.file)} p${state.pageNo} · ${state.mPerPt ? "1:" + Math.round(state.mPerPt / scaleFromDeclared(1)) : "scale not set"} · ${state.rows.length} row${state.rows.length === 1 ? "" : "s"}` : "no drawing loaded"; }
+try { state.lib = JSON.parse(localStorage.getItem("kkl_to_lib") || "[]"); } catch (e) {} renderLib(); renderRows();
+window.__kt = { state, setMode, addRow, tmpl, project, applyProject, flatRows, setScale, loadPage, workbook: () => workbook() };
+</script>
+</body>
+</html>

@@ -42,3 +42,35 @@ test("dims rows square the way a QS does, and export as live Excel formulas", ()
   assert.equal(ab.length, 2); assert.equal(ab[0].incomplete, 1); close(ab[0].qty, 55.566, 1e-9, "abstract total"); assert.equal(ab[1].qty, 207);
   assert.deepEqual(parseSizeText("1500 x 1500 x 1000").dims, [1.5, 1.5, 1.0]); assert.deepEqual(parseSizeText("600x600 U-DRAIN").dims, [0.6, 0.6]); assert.deepEqual(parseSizeText("2.4m x 1.5m").dims, [2.4, 1.5]); assert.deepEqual(parseSizeText("Ø450 pipe").dims, [0.45]); assert.equal(parseSizeText("PC1"), null);
 });
+
+test("typed dimensions: plain numbers and QS build-ups", async () => {
+  const { calcCell } = await import("../measure.js");
+  assert.deepEqual(calcCell("1.85"), { value: 1.85, expr: null });
+  assert.deepEqual(calcCell("1.5+0.3+0.05"), { value: 1.85, expr: "1.5+0.3+0.05" });
+  assert.deepEqual(calcCell("=(103.2-98.5)+0.35"), { value: 5.05, expr: "(103.2-98.5)+0.35" });
+  assert.deepEqual(calcCell("2 x 3.6"), { value: 7.2, expr: "2*3.6" });
+  assert.equal(calcCell("0.6+2×0.3").value, 1.2);
+  assert.equal(calcCell("-0.5").expr, null);
+  for (const bad of ["", "abc", "1.5+", "(2+3", "1/0", "alert(1)", "2**3", "1..2"]) assert.equal(calcCell(bad), null, bad);
+});
+
+test("open cut: net + working-space strip + slope wedge, as on the QS earthwork sheet", async () => {
+  const { openCut, cutParts, rowQty, rowFormula } = await import("../measure.js");
+  // a 1.6 x 1.6 pit 1.70 deep, 0.5 m working space, sides at 1:1.5 (hand figures: 4.35 / 7.14 / 44.65 / 56.14)
+  const pit = { unit: "m3", nos: 1, L: 1.6, W: 1.6, D: 1.7, ws: 0.5, slope: 1.5, meas: "rect" }; const p = cutParts(pit);
+  assert.ok(Math.abs(p.net - 4.352) < 1e-9); assert.ok(Math.abs(p.wsVol - 7.14) < 1e-9); assert.ok(Math.abs(p.slopeVol - 44.6505) < 1e-9); assert.ok(Math.abs(rowQty(pit) - 56.1425) < 1e-9);
+  // 35 caps 4.3 x 3.1, 1.30 deep, 0.5 m working space, 1:1 (606.52 / 382.20 / 709.80)
+  const caps = cutParts({ unit: "m3", nos: 35, L: 4.3, W: 3.1, D: 1.3, ws: 0.5, slope: 1, meas: "rect" });
+  assert.ok(Math.abs(caps.net - 606.515) < 1e-6); assert.ok(Math.abs(caps.wsVol - 382.2) < 1e-6); assert.ok(Math.abs(caps.slopeVol - 709.8) < 1e-6);
+  // working space alone is the same as enlarging the rectangle all round
+  assert.ok(Math.abs(rowQty({ unit: "m3", nos: 12, L: 1.5, W: 1.5, D: 1.05, ws: 0.3 }) - 12 * 2.1 * 2.1 * 1.05) < 1e-9);
+  // an irregular outline uses its measured perimeter; without one the row is incomplete
+  assert.equal(rowQty({ unit: "m3", area: 39.42, D: 1.14, ws: 0.5, meas: "area" }), null);
+  const irr = cutParts({ unit: "m3", area: 39.42, P: 30.27, D: 1.14, ws: 0.5, slope: 1.5, meas: "area" }); assert.ok(Math.abs(irr.wsVol - (30.27 + 2) * 0.5 * 1.14) < 1e-9);
+  // a trench measured as a length: both sides, ends ignored
+  const tr = cutParts({ unit: "m3", L: 40, W: 1.2, D: 1.5, ws: 0.5, slope: 1, meas: "len" }); assert.ok(Math.abs(tr.net - 72) < 1e-9); assert.ok(Math.abs(tr.wsVol - 60) < 1e-9); assert.ok(Math.abs(tr.slopeVol - 0.5 * 1.5 * 40 * 3) < 1e-9);
+  assert.ok(Math.abs(rowQty({ unit: "m2", L: 4, W: 3, ws: 0.5 }) - 20) < 1e-9); assert.equal(openCut({ L: 4 }), null);
+  const cols = { nos: "G", L: "H", W: "I", D: "J", area: "K", factor: "L", P: "T", ws: "U", slope: "V" };
+  assert.equal(rowFormula(pit, cols, 5), '=IF(G5="",1,G5)*(IF(K5<>"",K5,H5*I5)*J5+(IF(T5<>"",T5,(H5+I5)*2)+4*U5)*U5*J5+0.5*J5*(IF(T5<>"",T5,(H5+I5)*2)+4*U5+4*(J5*V5+U5))*J5*V5)*IF(L5="",1,L5)');
+  assert.equal(rowFormula({ unit: "m3", L: 2, W: 2, D: 1 }, cols, 5), '=IF(G5="",1,G5)*IF(K5<>"",K5,H5*I5)*J5*IF(L5="",1,L5)');
+});

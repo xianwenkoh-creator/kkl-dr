@@ -40,6 +40,16 @@ tracing. Colour overlay for checking, CSV export and a checked-by stamp. `earthw
 and is tested with `npm test` against two synthetic sheets with independent truth volumes (see
 `earthworks/README.md`).
 
+## KKL Take-off (measure off the PDF)
+`measure/index.html` — the general measuring tool for the QS who works straight off the PDF: set the
+scale, name the item, then click. A click inside an outline takes its L x W or area from the
+drawing's own line work and can find every identical outline on the sheet; a click on a line follows
+the run; corners can be traced with snap on scanned sheets; tags can be counted. Each measurement is a
+row in a dims list (nos, L, W, D, working space, slope, area, factor) that the QS can edit. Open-cut
+rows are squared as net + working-space strip + slope wedge, the way the office's earthwork sheets
+do it. Output is an Excel workbook (QS-check register, dims with live formulas, earthwork sheet with
+backfill and disposal, abstract, drawing list) and the marked-up sheet. See `measure/README.md`.
+
 ## Takeoff system plan
 - `research/takeoff-system-plan.md` — the plan for reducing QS effort on takeoffs: a calculation
   engine over four measured primitives, capture of the QSs' existing workbooks and markups, staged
