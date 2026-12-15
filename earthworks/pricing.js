@@ -88,12 +88,13 @@ export function isEarthworkRow(r) {
 }
 
 /**
- * Backfill, disposal and formation worked out from the excavation rows, exactly as the Earthwork sheet squares them
+ * Backfill, disposal and formation worked out from the excavation rows, exactly as the Earthwork sheet squares them.
+ * The structure volume is the net hole, unless the row says otherwise (sv: a retaining wall base sits low in a wider dig)
  * (bank volumes; a factor typed on a row is not applied here). fill: "reuse" | "import".
  */
 export function earthworkTotals(rows, fill = "reuse") {
   const ew = rows.filter(isEarthworkRow); let total = 0, net = 0, formation = 0;
-  for (const r of ew) { const p = cutParts(r), oc = openCut(r), nos = num(r.nos) ?? 1; total += p.total; net += p.net; formation += nos * oc.plan; }
+  for (const r of ew) { const p = cutParts(r), oc = openCut(r), nos = num(r.nos) ?? 1; total += p.total; net += num(r.sv) ?? p.net; formation += nos * oc.plan; }
   const backfill = total - net; return { rows: ew, total, net, backfill, disposal: fill === "import" ? total : total - backfill, formation };
 }
 

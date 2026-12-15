@@ -47,7 +47,10 @@ drawing's own line work and can find every identical outline on the sheet; a cli
 the run; corners can be traced with snap on scanned sheets; tags can be counted. Each sheet is
 scanned when it opens and a "Found on sheet" list shows the repeated outlines with their marks and
 sizes, the line types with total lengths, and the labels, checked against the schedule, each ready to
-take with one click; keyboard shortcuts and undo keep the hands on the drawing. Each measurement is a
+take with one click; keyboard shortcuts and undo keep the hands on the drawing. Drains, culverts,
+retaining walls, sheet piling and sumps are taken as typical section × length, stretch by stretch, with
+the depth from the cover/invert or wall levels picked off the sheet; each gives excavation, blinding,
+concrete, formwork, rebar allowance and the extras (weepholes, waterproofing, subsoil drain) as dims rows. Each measurement is a
 row in a dims list (nos, L, W, D, working space, slope, area, factor) that the QS can edit. Open-cut
 rows are squared as net + working-space strip + slope wedge, the way the office's earthwork sheets
 do it. Output is an Excel workbook (QS-check register, dims with live formulas, earthwork sheet with

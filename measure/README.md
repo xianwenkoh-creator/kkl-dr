@@ -45,6 +45,36 @@ It runs in the browser. The drawing is opened from the QS's own computer and is 
 6. **Out** — Excel workbook, CSV, the sheet as a marked-up image (each measurement in its item
    colour with its reference), and a project file to carry on later.
 
+## Drains, culverts, retaining walls, sheet piling and sumps
+
+These are taken the way a QS squares them: the typical section times the length, stretch by stretch, with the
+depth taken from the levels at each end. The **Drains & walls** tab holds the section types:
+
+| Type | H (changes along the run) | Rows it makes, per stretch |
+|---|---|---|
+| RC U-drain, cast in situ | top of drain − invert | excavation (working space, slope), blinding, base, walls, rebar, formwork to walls and base edges |
+| Precast U-drain | top of unit − invert | excavation, bedding, supply and lay (m) |
+| RC box culvert | internal height | excavation (with fill over), blinding, base, walls, top slab, rebar, formwork to walls, soffit and edges |
+| RC cantilever retaining wall | top of wall − top of base | base excavation, blinding, base, stem, rebar, formwork, waterproofing, granular layer, fill over heel, subsoil pipe, weepholes |
+| Sheet pile wall (ERSS) | excavation depth retained | sheet piles m² (depth + embedment + cut-off) |
+| Sump / catchpit / chamber | cover level − top of base, each | pit excavation, blinding, base, walls (centre line), rebar, formwork, cover |
+
+- **Typical section…** shows the dimensions (internal width, wall and base thickness, blinding, working space, side
+  slope, rebar kg/m³) and the parts. Each part is a short formula in those names and H (`B+2*t`, `4*H`,
+  `ceil(len/sw)`). Set them from the drawing's typical section, or save a copy as a new type for another drain size.
+- A run comes from a line on the drawing (**Found on sheet → section…**), a length row in the dims list (**⤳**), or
+  a typed length. Split it into stretches at each sump or change of fall. For each end, type H, or the two levels
+  (cover and invert), or press **Pick levels** and click them on the drawing. Splitting a stretch puts the halfway
+  depth at the split.
+- Each stretch is squared over its length with the depth varying in a straight line (Simpson's rule, exact for the
+  walls and the trench; the side-slope wedge is taken on the average depth as on the office's earthwork sheets).
+  Excavation is banded for pricing by the stretch's average depth.
+- The rows go into the dims list with the stretch and its depths as the remark and the build-up as the working.
+  They are rebuilt whenever the run or its type changes, so change dimensions in the tab, not in the list.
+- Backfill and disposal follow from the excavation rows as before. For a retaining wall the structure below ground
+  is the base, blinding and the stem up to front ground, so the soil back over the toe and heel counts as backfill.
+- Rebar is an allowance in kg/m³ per element until there is a bar bending schedule; the tool does not produce a BBS.
+
 ## Pricing: from take-off to quotation
 
 Two tabs beside the dims list turn the take-off into a priced quotation.
@@ -108,6 +138,8 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
 - **Several scales on one sheet**: the scale applies to the whole page view. Set the scale for the
   view being measured; a scale change offers to re-measure the rows already taken on that sheet.
 - **Pick shape needs a closed outline** in one pen. Where a plan is drawn as loose lines, trace it.
+- **Levels for drains** are read from text (`CL 103.300`, `IL 102.100`, `TW 104.500`). Levels drawn as graphics, or
+  only in a separate long-section table, must be typed.
 - **Found on sheet** groups outlines by pen and shape. Hatching, title blocks and frames can appear
   too (tick the box to see everything; untick to keep to marked items and noted lines). A line type
   is one pen: if two drain sizes share a pen, take them with Pick run instead.
@@ -120,6 +152,9 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
 ## Checks
 
 `earthworks/measure.js` holds the geometry and arithmetic; `earthworks/pricing.js` the rate reading, matching and quotation lines. `npm test` in `earthworks/` runs it against
+`sample_drainage.pdf` (a synthetic external drainage and retaining wall plan: RC drain sump to sump with cover and
+invert levels, a precast branch, sumps with a schedule, a wall with top-of-wall and base levels; `test/sample_drainage.test.mjs`
+takes it off and checks the hand figures, `test/sections.test.mjs` checks each section type), and
 `sample_takeoff.pdf`, a synthetic A1 foundation and external works plan with known quantities
 (pile caps batched in one path, rotated, and as a block; an L-shaped basement; a branching drain; a
 detail view at a second scale), against the open-cut hand figures above, the found-on-sheet scan (every cap group, manholes, both drain runs and a cap removed from the plan being flagged), and (`test/pricing.test.mjs`) against pasted quotation sheets, depth bands, rate matching and the worked-out backfill and disposal.
