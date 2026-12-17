@@ -129,8 +129,9 @@
     <legend>Levels on the sheet</legend>
     <div class="row"><input type="number" id="lvMin" value="-50" step="0.1" title="minimum plausible level"><input type="number" id="lvMax" value="200" step="0.1" title="maximum plausible level"><button id="reparse">Re-read</button></div>
     <div class="stat" id="lvStat">—</div>
+    <div class="list" id="lvGroups" hidden></div>
     <div class="row"><label class="row" style="margin:0"><input type="checkbox" id="showLabels" style="width:16px;min-height:0" checked> labels</label><button class="tiny" id="modeExcl">Exclude / include</button><button class="tiny" id="modeAdd">Add level</button><input type="number" id="manualVal" placeholder="value" step="0.01" style="flex:0 0 80px"></div>
-    <p class="hint">Spot levels (two or three decimals) snap to their survey marker; levels to datum (“-12.00m SHD”) are shown in blue where they are written. Click a dot in exclude mode to drop a wrong level. In add mode click a point and type its level for scans or missing text.</p>
+    <p class="hint">Spot levels (two or three decimals) snap to their survey marker; levels to datum (“-12.00m SHD”) are shown in blue where they are written. Click a dot in exclude mode to drop a wrong level. In add mode click a point and type its level for scans or missing text. Where the levels come in several colours (CAD layers: site levels, kerbs, drains, an older survey), untick the colours that are not the ground to measure.</p>
   </fieldset>
   <fieldset>
     <legend id="zoneLegend">Zones and final excavation levels</legend>
@@ -184,7 +185,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs
 const $ = s => document.querySelector(s);
 const RENDER_SCALE = 1.5;
 const PREVIEW = !!window.__EW_PREVIEW;
-const state = { model: "zones", topo: null, design: null, showing: "topo", T: null, levels: [], excluded: new Set(), manual: [], zones: [], sel: null, mode: "pan", draft: [], calib: [], zoom: 1, checked: null, vp: null,
+const state = { model: "zones", topo: null, design: null, showing: "topo", T: null, levels: [], excluded: new Set(), offGroups: new Set(), manual: [], zones: [], sel: null, mode: "pan", draft: [], calib: [], zoom: 1, checked: null, vp: null,
   boundary: null, platformResult: null, pickTarget: "fel", grading: [], gradients: [], georef: [], schedule: [], tracing: null };
 
 // ---------- loading ----------
@@ -212,8 +213,8 @@ $("#loadSampleDxf").addEventListener("click", async () => { try { await loadDxf(
 function fillPages(sel, n) { sel.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i + 1}">p${i + 1}</option>`).join(""); }
 async function loadTopoPage(no) {
   const t = state.topo; t.pageNo = no; const page = await t.doc.getPage(no); t.page = page;
-  t.items = await pageTextItems(page); t.geom = await pageGeometry(page, pdfjsLib.OPS);
-  state.zones = []; state.excluded = new Set(); state.manual = []; state.sel = null; state.checked = null; state.boundary = null; state.platformResult = null; state.schedule = []; $("#dxfLayers").hidden = $("#dxfHint").hidden = true;
+  t.geom = await pageGeometry(page, pdfjsLib.OPS); t.items = await pageTextItems(page, t.geom);
+  state.zones = []; state.excluded = new Set(); state.offGroups = new Set(); state.manual = []; state.sel = null; state.checked = null; state.boundary = null; state.platformResult = null; state.schedule = []; $("#dxfLayers").hidden = $("#dxfHint").hidden = true;
   readLevels(); autoScale(); autoModel(); renderSchedule(); renderPens(); await renderPage(t.doc, no, true); showTopo(); renderZoneTable(); boundaryStat(); renderResults(); status();
   const key = "kkl_ew_" + t.name; try { const saved = JSON.parse(localStorage.getItem(key) || "null"); if (saved && saved.page === no) applyProject(saved); } catch (e) {}
 }
@@ -224,10 +225,18 @@ function readLevels() {
   state.gradients = gradientsInText(t.items);
   readLevelsStat(); if (state.levels.length > 1500) $("#showLabels").checked = false;
 }
-function readLevelsStat() { const onM = state.levels.filter(l => l.source === "marker").length, dat = state.levels.filter(l => l.datum).length;
-  $("#lvStat").innerHTML = `found <b>${state.levels.length}</b> · on marker <b>${onM}</b> · to datum <b>${dat}</b> · excluded <b>${state.excluded.size}</b> · manual <b>${state.manual.length}</b>`;
+function readLevelsStat() { const onM = state.levels.filter(l => l.source === "marker").length, dat = state.levels.filter(l => l.datum).length, off = state.levels.filter(l => state.offGroups.has(levelGroup(l))).length;
+  $("#lvStat").innerHTML = `found <b>${state.levels.length}</b> · on marker <b>${onM}</b> · to datum <b>${dat}</b> · excluded <b>${state.excluded.size}</b>` + (off ? ` · colour or layer off <b>${off}</b>` : "") + ` · manual <b>${state.manual.length}</b>`; renderLevelGroups();
   $("#gradStat").innerHTML = state.gradients.length ? "gradients written on the sheet: " + state.gradients.map(g => `<b>${g.text}</b> ×${g.count}`).join(", ") : ""; }
 $("#reparse").addEventListener("click", () => { readLevels(); drawOverlay(); });
+/** Levels drawn in CAD come in colours (PDF) or layers (DXF): site levels, kerbs and drains, an older survey. */
+function levelGroup(l) { return l.color ? l.color : l.layer ? "layer " + l.layer : ""; }
+function renderLevelGroups() {
+  const box = $("#lvGroups"), g = new Map(); for (const l of state.levels) { if (l.datum) continue; const k = levelGroup(l); if (!k) continue; const e = g.get(k) || g.set(k, { n: 0, sum: 0 }).get(k); e.n++; e.sum += l.value; }
+  box.hidden = g.size < 2; if (box.hidden) return;
+  box.innerHTML = [...g].sort((a, b) => b[1].n - a[1].n).map(([k, e]) => `<div><label style="display:flex;align-items:center;gap:6px;margin:0;flex:1 1 auto;min-width:0"><input type="checkbox" style="width:16px;min-height:0;flex:0 0 auto" data-lg="${esc(k)}" ${state.offGroups.has(k) ? "" : "checked"}>${k.startsWith("#") ? `<i class="swatch" style="width:14px;flex:0 0 auto;background:${esc(k)}"></i>` : ""}<span title="${esc(k)}">${esc(k)}</span></label><span style="flex:0 0 auto"><b>${e.n}</b> level${e.n === 1 ? "" : "s"} · mean ${(e.sum / e.n).toFixed(2)}</span></div>`).join("");
+  box.querySelectorAll("[data-lg]").forEach(c => c.addEventListener("change", () => { const k = c.dataset.lg; c.checked ? state.offGroups.delete(k) : state.offGroups.add(k); readLevelsStat(); drawOverlay(); }));
+}
 /** A sheet whose levels are mostly written to datum and not on survey markers is a platform plan. */
 function autoModel() {
   const dat = state.levels.filter(l => l.datum).length, onM = state.levels.filter(l => l.source === "marker").length;
@@ -236,7 +245,9 @@ function autoModel() {
 }
 function autoScale() {
   const t = state.topo; const g = georeferenceFromGrid(t.items, t.geom.lines);
-  if (g.ok) { state.T = { mode: "grid", ...g }; $("#scaleStat").innerHTML = `E/N grid read: <b>${g.mPerPt.toFixed(5)} m/pt</b> (≈ 1:${Math.round(g.mPerPt / scaleFromDeclared(1))}) · ${g.eLabels.length} E + ${g.nLabels.length} N labels`; return; }
+  if (g.ok) { state.T = { mode: "grid", ...g }; const n = g.mPerPt / scaleFromDeclared(1), d = declaredScaleFromText(t.items), off = d ? (n / d) ** 2 - 1 : 0;
+    $("#scaleStat").innerHTML = `E/N grid read: <b>${g.mPerPt.toFixed(5)} m/pt</b> (≈ 1:${n.toFixed(n < 1000 ? 1 : 0)}) · ${g.eLabels.length} E + ${g.nLabels.length} N labels` + (g.rotated ? ` · grid turned ${g.rotationDeg.toFixed(1)}° to the sheet` : "")
+      + (d && Math.abs(off) > 0.005 ? ` · <b style="color:var(--bad)">title block says 1:${d}: the sheet is not at its stated scale, areas at 1:${d} would be ${Math.abs(off * 100).toFixed(1)}% ${off > 0 ? "short" : "over"}</b>` : d ? ` · title block 1:${d} agrees` : ""); return; }
   const s = declaredScaleFromText(t.items); if (s) { $("#declared").value = s; setDeclared(s); $("#scaleStat").innerHTML += " · from title block, confirm with two clicks"; return; }
   state.T = null; $("#scaleStat").textContent = "not set: enter the declared scale or calibrate";
 }
@@ -268,7 +279,7 @@ async function loadDxf(text, name) {
   state.topo = { name, pages: 1, pageNo: 1, isDxf: true, dxf: d, unit, items: d.texts.map(t => ({ str: t.text, x: 0, y: 0 })), geom: { markers: [], lines: [] }, Wpt, Hpt };
   state.T = { mode: "dxf", mPerPt, unit, toWorld: (x, y) => ({ X: x0 + x * mPerPt, Y: y0 + y * mPerPt }), fromWorld: (X, Y) => ({ x: (X - x0) / mPerPt, y: (Y - y0) / mPerPt }) };
   state.vp = fakeViewport(Wpt, Hpt); fillPages($("#topoPage"), 1);
-  state.zones = []; state.excluded = new Set(); state.manual = []; state.sel = null; state.checked = null; state.boundary = null; state.platformResult = null; state.schedule = [];
+  state.zones = []; state.excluded = new Set(); state.offGroups = new Set(); state.manual = []; state.sel = null; state.checked = null; state.boundary = null; state.platformResult = null; state.schedule = [];
   state.levels = levelTextsFromDxf(d, levelsInText).map(l => { const p = state.T.fromWorld(l.x * unit, l.y * unit); return { value: l.value, decimals: (String(l.raw).split(".")[1] || "").replace(/\D.*$/, "").length, datum: l.datum, raw: l.raw, prefix: "", px: p.x, py: p.y, source: "text", layer: l.layer }; });
   state.gradients = gradientsInText(state.topo.items); readLevelsStat();
   $("#scaleStat").innerHTML = `DXF coordinates: <b>${unit === 1 ? "metres" : "millimetres, converted"}</b> · extents ${fmt(w, 0)} × ${fmt(h, 0)} m · E ${fmt(ex.x0 * unit, 1)} to ${fmt(ex.x1 * unit, 1)}, N ${fmt(ex.y0 * unit, 1)} to ${fmt(ex.y1 * unit, 1)}`;
@@ -390,7 +401,7 @@ function drawOverlay() {
   if (state.georef.length) { const pts = state.georef.map(p => toPx(p.x, p.y)); s += pts.map((p, i) => `<circle class="calib" cx="${p[0]}" cy="${p[1]}" r="6"></circle><text class="rl" x="${p[0] + 7}" y="${p[1] - 5}">${i + 1}</text>`).join(""); }
   if (state.calib.length) { const pts = state.calib.map(p => toPx(p.x, p.y)); s += pts.map(p => `<circle class="calib" cx="${p[0]}" cy="${p[1]}" r="5"></circle>`).join(""); if (pts.length === 2) s += `<line class="calib" x1="${pts[0][0]}" y1="${pts[0][1]}" x2="${pts[1][0]}" y2="${pts[1][1]}"></line>`; }
   const labels = $("#showLabels").checked;
-  state.levels.forEach((l, i) => { const [px, py] = toPx(l.px, l.py); const ex = state.excluded.has(i);
+  state.levels.forEach((l, i) => { const [px, py] = toPx(l.px, l.py); const ex = state.excluded.has(i) || state.offGroups.has(levelGroup(l));
     s += `<circle class="lvl ${l.source} ${l.datum ? "datum" : ""} ${ex ? "excl" : ""}" cx="${px}" cy="${py}" r="${l.datum ? 3.2 : 2.4}" data-l="${i}"><title>${esc(l.raw)} (${l.source}${l.prefix ? ", " + esc(l.prefix) : ""})</title></circle>`;
     if (labels && !ex && !l.datum) s += `<text class="lab" x="${px + 3}" y="${py - 2}">${l.value.toFixed(l.decimals)}</text>`; });
   state.manual.forEach((m, i) => { const [px, py] = toPx(m.x, m.y); s += `<rect class="lvl manual" x="${px - 3}" y="${py - 3}" width="6" height="6" data-m="${i}" transform="rotate(45 ${px} ${py})"><title>${m.value} (manual)</title></rect>` + (labels ? `<text class="lab" x="${px + 4}" y="${py - 2}">${m.value}</text>` : ""); });
@@ -403,9 +414,11 @@ function cellRects(z) {
   const bins = new Map();
   for (const c of cells) { const k = Math.floor(c.X / dc) + "," + Math.floor(c.Y / dc); const b = bins.get(k) || { X: Math.floor(c.X / dc) * dc, Y: Math.floor(c.Y / dc) * dc, d: 0, n: 0 }; b.d += c.depth; b.n++; bins.set(k, b); }
   let maxd = 0.01; for (const c of cells) if (Math.abs(c.depth) > maxd) maxd = Math.abs(c.depth); let s = "";   // no spread: a fine grid has hundreds of thousands of cells
-  for (const b of bins.values()) { const d = b.d / b.n; const p1 = toPx(...Object.values(T.fromWorld(b.X, b.Y))), p2 = toPx(...Object.values(T.fromWorld(b.X + dc, b.Y + dc)));
-    const t = Math.min(1, Math.abs(d) / maxd); const col = d >= 0 ? `rgba(200,90,16,${0.15 + 0.45 * t})` : `rgba(47,111,176,${0.15 + 0.45 * t})`;
-    s += `<rect class="cell" x="${Math.min(p1[0], p2[0])}" y="${Math.min(p1[1], p2[1])}" width="${Math.abs(p2[0] - p1[0])}" height="${Math.abs(p2[1] - p1[1])}" fill="${col}"><title>${z.name}: depth ${d.toFixed(2)} m</title></rect>`; }
+  const turned = Math.abs(T.rotationDeg || 0) > 0.01, px = (X, Y) => { const q = T.fromWorld(X, Y); return toPx(q.x, q.y); };   // a grid turned to the sheet: cells are drawn as turned squares
+  for (const b of bins.values()) { const d = b.d / b.n; const p1 = px(b.X, b.Y), p2 = px(b.X + dc, b.Y + dc);
+    const t = Math.min(1, Math.abs(d) / maxd); const col = d >= 0 ? `rgba(200,90,16,${0.15 + 0.45 * t})` : `rgba(47,111,176,${0.15 + 0.45 * t})`, tip = `<title>${z.name}: depth ${d.toFixed(2)} m</title>`;
+    s += turned ? `<polygon class="cell" points="${ptsAttr([p1, px(b.X + dc, b.Y), p2, px(b.X, b.Y + dc)])}" fill="${col}">${tip}</polygon>`
+      : `<rect class="cell" x="${Math.min(p1[0], p2[0])}" y="${Math.min(p1[1], p2[1])}" width="${Math.abs(p2[0] - p1[0])}" height="${Math.abs(p2[1] - p1[1])}" fill="${col}">${tip}</rect>`; }
   return s;
 }
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -482,7 +495,7 @@ async function scanDesign() {
 }
 
 // ---------- compute ----------
-function usedPoints() { const T = state.T; const pts = []; state.levels.forEach((l, i) => { if (!state.excluded.has(i) && !l.datum) pts.push({ ...T.toWorld(l.px, l.py), z: l.value }); }); state.manual.forEach(m => pts.push({ ...T.toWorld(m.x, m.y), z: m.value })); return pts; }
+function usedPoints() { const T = state.T; const pts = []; state.levels.forEach((l, i) => { if (!state.excluded.has(i) && !l.datum && !state.offGroups.has(levelGroup(l))) pts.push({ ...T.toWorld(l.px, l.py), z: l.value }); }); state.manual.forEach(m => pts.push({ ...T.toWorld(m.x, m.y), z: m.value })); return pts; }
 function settings() { const b = $("#bands").value; const edges = b === "custom" ? $("#bandsCustom").value.split(",").map(Number).filter(v => v > 0).sort((a, c) => a - c) : b.split(",").map(Number);
   return { surface: $("#surface").value, k: +$("#kNear").value || 4, radius: +$("#radius").value || 25, cell: +$("#cell").value, bands: edges.length ? edges : [1.5, 3, 6], sample: $("#sample").value, batter: +$("#batter").value || 0 }; }
 function groundSurface(st) { const pts = usedPoints(); if (pts.length < 3) return null; const f = st.surface === "tin" ? tin(pts) : st.surface === "idw" ? idw(pts, { k: st.k, radius: st.radius }) : proximity(pts, { k: st.k, radius: st.radius }); f.points = pts; return f; }
@@ -575,11 +588,11 @@ $("#csvCells").addEventListener("click", () => { const rows = [];
   for (const z of state.zones) if (z.result) for (const c of z.result.cells) rows.push({ zone: z.name, X: c.X.toFixed(2), Y: c.Y.toFixed(2), egl: c.egl?.toFixed(3) ?? "", fel: c.fel, depth: c.depth?.toFixed(3) ?? "", area_m2: c.area }); download(fileBase() + "_cells.csv", toCSV(rows, ["zone", "X", "Y", "egl", "fel", "depth", "area_m2"]), "text/csv"); });
 const fileBase = () => (state.topo?.name || "earthworks").replace(/\.pdf$/i, "");
 function project() { return { version: 3, model: state.model, sheet: state.topo?.name, page: state.topo?.pageNo, transform: state.T ? { mode: state.T.mode, mPerPt: state.T.mPerPt, scale: state.T.scale, points: state.T.points } : null, schedule: state.schedule,
-  zones: state.zones.map(z => ({ name: z.name, fel: z.fel, grade: z.grade, sides: z.sides, note: z.note, poly: z.poly })), boundary: state.boundary, excluded: [...state.excluded].map(i => state.levels[i]).filter(Boolean).map(l => [l.px, l.py, l.value]), manual: state.manual, settings: settings(),
+  zones: state.zones.map(z => ({ name: z.name, fel: z.fel, grade: z.grade, sides: z.sides, note: z.note, poly: z.poly })), boundary: state.boundary, excluded: [...state.excluded].map(i => state.levels[i]).filter(Boolean).map(l => [l.px, l.py, l.value]), offGroups: [...state.offGroups], manual: state.manual, settings: settings(),
   platform: { eglMode: $("#eglMode").value, eglLevel: $("#eglLevel").value, rulesText: $("#rulesText").value, bermsText: $("#bermsText").value, stagesText: $("#stagesText").value, corners: $("#corners").value }, checked: state.checked }; }
 function applyProject(p) { if (p.transform && !["grid", "dxf"].includes(p.transform.mode) && !state.topo?.isDxf) { if (p.transform.mode === "declared") setDeclared(p.transform.scale); else if (p.transform.mode === "georef" && p.transform.points) { const q = p.transform.points; state.georef = [q.p1, q.p2]; ["gE1", "gN1", "gE2", "gN2"].forEach((id, i) => $("#" + id).value = [q.w1.E, q.w1.N, q.w2.E, q.w2.N][i]); finishGeoref(); } else { state.T = { mode: "calibrated", ...scaledTransform(p.transform.mPerPt) }; $("#scaleStat").innerHTML = `calibrated (project): <b>${p.transform.mPerPt.toFixed(5)} m/pt</b>`; } }
   state.schedule = p.schedule || [];
-  state.zones = (p.zones || []).map(z => ({ grade: null, sides: "rules", ...z, result: null })); state.boundary = p.boundary || null; state.platformResult = null; state.manual = p.manual || []; state.excluded = new Set(); for (const [x, y, v] of p.excluded || []) { const i = state.levels.findIndex(l => Math.abs(l.px - x) < 0.5 && Math.abs(l.py - y) < 0.5 && l.value === v); if (i >= 0) state.excluded.add(i); }
+  state.zones = (p.zones || []).map(z => ({ grade: null, sides: "rules", ...z, result: null })); state.boundary = p.boundary || null; state.platformResult = null; state.manual = p.manual || []; state.offGroups = new Set(p.offGroups || []); state.excluded = new Set(); for (const [x, y, v] of p.excluded || []) { const i = state.levels.findIndex(l => Math.abs(l.px - x) < 0.5 && Math.abs(l.py - y) < 0.5 && l.value === v); if (i >= 0) state.excluded.add(i); }
   if (p.settings) { $("#surface").value = p.settings.surface; $("#kNear").value = p.settings.k; $("#radius").value = p.settings.radius; $("#cell").value = p.settings.cell; $("#sample").value = p.settings.sample; $("#batter").value = p.settings.batter; const b = p.settings.bands.join(","); if ([...$("#bands").options].some(o => o.value === b)) $("#bands").value = b; else { $("#bands").value = "custom"; $("#bandsCustom").value = b; } }
   if (p.platform) { $("#eglMode").value = p.platform.eglMode || "flat"; $("#eglLevel").value = p.platform.eglLevel ?? ""; $("#rulesText").value = p.platform.rulesText || ""; $("#bermsText").value = p.platform.bermsText || ""; $("#stagesText").value = p.platform.stagesText || ""; $("#corners").value = p.platform.corners || "mitred"; $("#eglLevel").disabled = $("#eglMode").value !== "flat"; }
   if (p.model) setModel(p.model); state.checked = p.checked || null; readLevelsStat(); renderZoneTable(); renderSchedule(); boundaryStat(); renderResults(); drawOverlay(); status(); }

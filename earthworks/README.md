@@ -22,13 +22,21 @@ shared with the tests. No drawing leaves the machine.
    decimals) is picked up and snapped to the survey marker beside it. Numbers with an invert (`IL`),
    chainage (`CH`), height (`H`), or coordinate (`E`, `N`) prefix are left out; manhole covers (`MH`)
    are kept and named. Set the plausible range if the sheet has other decimals in it.
+   Surveys plotted from AutoCAD in SHX fonts draw every letter as strokes, so the PDF holds no text;
+   AutoCAD then adds each string as a hidden "AutoCAD SHX Text" comment. The tool reads those
+   comments, places each label from its strokes (angle, start, height), takes the `+` at either end of
+   a label as its point, and keeps the colour of the lettering.
 2. **Confirm the scale.** If the sheet carries an E/N coordinate grid with labels, the tool reads it
-   and works in real coordinates with no scale at all. Otherwise it reads `SCALE 1:n` from the title
-   block, and you should check it with two clicks across a known distance (a grid interval, a
+   and works in real coordinates with no scale at all, also when the grid is drawn turned to the sheet
+   (labels at the sheet edges). If the grid disagrees with the scale in the title block, it says so:
+   a sheet plotted to fit the paper is not at its stated scale. Otherwise it reads `SCALE 1:n` from
+   the title block, and you should check it with two clicks across a known distance (a grid interval, a
    dimension, the bar scale). Long sections and sheets with several scales need the viewport calibrated.
-3. **Clean the levels.** In exclude mode, click any dot that is not ground (kerb top, wall top, tree
-   height, cover level you do not want). In add mode, click a point and type a level for scanned or
-   hand-written values. Labels can be hidden on dense sheets.
+3. **Clean the levels.** Where the levels come in several colours (CAD layers: site levels, kerbs and
+   drains, an older or adjoining survey), the colours are listed with a count and a mean; untick the
+   ones that are not the ground to measure. In exclude mode, click any dot that is not ground (kerb
+   top, wall top, tree height, cover level you do not want). In add mode, click a point and type a
+   level for scanned or hand-written values. Labels can be hidden on dense sheets.
 4. **Draw the zones.** Click the corners of each excavation area on the topo sheet; use several
    zones for stepped formation levels. Each zone needs one final excavation level: type it, pick it
    from the list of levels found on the design sheet, pick it off the sheet itself, or derive it from
@@ -151,7 +159,7 @@ layout plan (contractor boundary, a sheetpiled pre-cut at +4.00 over a +5.50 pla
 -12, -18 and -6, a sump at -21.6, a graded ramp, berm and top-of-slope outlines, section marks,
 boreholes, gradients, dimensions, a title block with `Scale- 1:1000`) and a truth file computed
 independently in numpy on a 0.25 m grid. `npm test` (Node 22, `pdfjs-dist` pinned to 4.10.38)
-checks: every spot level found and placed on its marker with no decoy leaking; the sample plan's toe-line pen yielding exactly its platforms and the boundary pen its boundary; grid georeference
+checks: every spot level found and placed on its marker with no decoy leaking; SHX comments read on a synthetic stroked sheet (angles including upside down, markers at either end, a label with none, another colour's dashes through a label, a reviewer's circle that is not text) and a turned grid fitted exactly with a stray coordinate dropped; the sample plan's toe-line pen yielding exactly its platforms and the boundary pen its boundary; grid georeference
 within 0.5 percent; zone volumes within 2 percent of truth for all three surface methods; every datum
 label on the platform plan read with its sign where it is written; a single battered rectangle
 within 0.4 percent of the closed-form mitred-offset volume; and the whole sample plan within
@@ -169,7 +177,10 @@ within 0.4 percent of the closed-form mitred-offset volume; and the whole sample
   needs to be redrawn or traced.
 - Real survey sheets place labels on any side of the marker and sometimes split a level into two
   text runs; the association uses the nearest marker within 14 pt and falls back to the label
-  position, so check the dots on a new surveyor's template the first time.
+  position, so check the dots on a new surveyor's template the first time. SHX labels with no `+`
+  of their own (an older survey shown in grey, say) sit at the start of their text.
+- A coordinate grid is read from its labels; a stray coordinate (a boundary table) is dropped, but a
+  sheet whose labels fit no one grid falls back to the title block scale.
 - The existing-ground estimate from spot levels is only as good as their density; the tool reports
   the method and radius used, and the difference between proximity and TIN is a useful check.
 - Formation levels and slope rules are the QS's reading of the drawings; the tool lists what it

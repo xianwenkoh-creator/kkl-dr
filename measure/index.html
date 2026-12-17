@@ -213,7 +213,7 @@ async function loadPage(no) {
   state.rs = Math.max(1, Math.min(2.5, 5200 / Math.max(base.width, base.height))); const vp = page.getViewport({ scale: state.rs }); state.vp = vp;
   const canvas = $("#pg"); canvas.width = vp.width; canvas.height = vp.height; const ov = $("#ov"); ov.setAttribute("width", vp.width); ov.setAttribute("height", vp.height); ov.setAttribute("viewBox", `0 0 ${vp.width} ${vp.height}`);
   $("#empty").hidden = true; await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-  state.pageSize = paperSize(base.width, base.height); state.items = await pageTextItems(page); state.geom = await pageGeometry(page, pdfjsLib.OPS); state.index = buildIndex(state.geom.paths);
+  state.pageSize = paperSize(base.width, base.height); state.geom = await pageGeometry(page, pdfjsLib.OPS); state.items = await pageTextItems(page, state.geom); state.index = buildIndex(state.geom.paths);
   state.levels = parseSpotLevels(state.items, { min: -60, max: 300, excludePrefixes: ["CH", "E", "N", "DIM", "D", "H"] }); // invert levels (IL) count here: drains and sumps are measured from them state.pageArea = base.width * base.height;
   state.found = findItems(state.index, state.items, { maxArea: state.pageArea * 0.6 }); state.findSel = null; state.taken = {};
   const closed = state.geom.paths.filter(p => p.closed).length;

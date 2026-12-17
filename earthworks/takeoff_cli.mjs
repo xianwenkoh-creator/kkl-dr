@@ -17,7 +17,7 @@ const RULES = opt("rules", "1V:1H to -6, 1V:2.5H"), BERMS = opt("berms", "3 @ -1
 const STAGES = (opt("stages", "+4,+2,0,-2,-4,-6,-8,-10,-12,-14,-16,-18,-20,-22,-24").match(/[+-]?\d+(?:\.\d+)?/g) || []).map(Number);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(file)), standardFontDataUrl: path.join(here, "node_modules/pdfjs-dist/standard_fonts/") }).promise;
-const page = await doc.getPage(PAGE); const vp = page.getViewport({ scale: 1 }); const items = await pageTextItems(page); const geom = await pageGeometry(page, pdfjs.OPS);
+const page = await doc.getPage(PAGE); const vp = page.getViewport({ scale: 1 }); const geom = await pageGeometry(page, pdfjs.OPS); const items = await pageTextItems(page, geom);
 const fmt = (v, d = 0) => v == null || v === "" ? "" : Number(v).toLocaleString("en-SG", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // scale

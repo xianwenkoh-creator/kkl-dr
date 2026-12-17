@@ -57,6 +57,7 @@ export function levelToken(str, next) {
 export function parseSpotLevels(items, opts = {}) {
   const min = opts.min ?? -50, max = opts.max ?? 500, excl = new Set(opts.excludePrefixes || [...EXCLUDE_PREFIX]);
   const toks = mergeSplit(tokenize(items)); const out = [];
+  const perItem = new Map(); toks.forEach((t, i) => { if (levelToken(t.str, toks[i + 1]?.str)) perItem.set(t.item, (perItem.get(t.item) || 0) + 1); });
   toks.forEach((t, i) => {
     const u = toks[i + 1]; const nearNext = u && Math.abs(u.y - t.y) < 1.5 && u.x - t.x < 12 * (t.size || 6) ? u.str : null;
     const lv = levelToken(t.str, nearNext); if (!lv) return;
@@ -64,7 +65,10 @@ export function parseSpotLevels(items, opts = {}) {
     const prev = toks[i - 1]; let prefix = "";
     if (prev && prev.item === t.item && Math.abs(prev.y - t.y) < 1.5 && t.x - prev.x < 40) prefix = prev.str.toUpperCase().replace(/[^A-Z]/g, "");
     if (!lv.datum && prefix && excl.has(prefix)) return;
-    out.push({ value: lv.value, decimals: lv.decimals, x: t.x, y: t.y, raw: t.str + (lv.datum && !/m[a-z]+$/i.test(t.str) ? " " + lv.datum : ""), prefix: lv.datum ? "" : prefix, datum: lv.datum, item: t.item, size: t.size });
+    const lev = { value: lv.value, decimals: lv.decimals, x: t.x, y: t.y, raw: t.str + (lv.datum && !/m[a-z]+$/i.test(t.str) ? " " + lv.datum : ""), prefix: lv.datum ? "" : prefix, datum: lv.datum, item: t.item, size: t.size };
+    const it = items[t.item];                                       // stroked CAD text: its colour, and its '+' when it is the label's only level
+    if (it && it.color) lev.color = it.color; if (it && it.point && perItem.get(t.item) === 1) lev.pt = { x: it.point.x, y: it.point.y };
+    out.push(lev);
   });
   return out;
 }
@@ -103,15 +107,19 @@ export function clusterMarkers(cands, tol = 2.0) {
  */
 export function associateMarkers(levels, markers, opts = {}) {
   const radius = opts.radius ?? 14, taken = new Set();
+  const fixed = levels.filter(l => l.pt);                          // a label whose own '+' was found with it (CAD text) keeps it
+  if (fixed.length) { const G = 8, g = new Map(); for (const l of fixed) { const k = Math.floor(l.pt.x / G) + "," + Math.floor(l.pt.y / G); (g.get(k) || g.set(k, []).get(k)).push(l.pt); }
+    markers.forEach((m, mi) => { const i0 = Math.floor(m.x / G), j0 = Math.floor(m.y / G); for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (const p of g.get(i + "," + j) || []) if (Math.hypot(p.x - m.x, p.y - m.y) <= 2) taken.add(mi); }); }
   const pairs = [];
-  levels.forEach((l, li) => markers.forEach((m, mi) => {
+  levels.forEach((l, li) => { if (!l.pt) markers.forEach((m, mi) => {
     const dx = m.x - l.x, dy = m.y - l.y;                          // marker relative to label origin
-    const d = Math.hypot(dx, dy); if (d <= radius) pairs.push({ d, li, mi });
-  }));
+    const d = Math.hypot(dx, dy); if (d <= radius && !taken.has(mi)) pairs.push({ d, li, mi });
+  }); });
   pairs.sort((a, b) => a.d - b.d);
   const assigned = new Map();
   for (const p of pairs) { if (assigned.has(p.li) || taken.has(p.mi)) continue; assigned.set(p.li, p.mi); taken.add(p.mi); }
   return levels.map((l, li) => {
+    if (l.pt) return { ...l, px: l.pt.x, py: l.pt.y, source: "marker" };
     const mi = assigned.get(li);
     if (mi !== undefined) return { ...l, px: markers[mi].x, py: markers[mi].y, source: "marker" };
     return { ...l, px: l.x - 1.0, py: l.y - 0.5, source: "text" };  // fallback: the label origin itself
@@ -165,15 +173,58 @@ export function georeferenceFromGrid(items, lines = []) {
     if (!m && /^[EN]$/.test(t.str) && toks[i + 1] && /^\d{4,7}(\.\d+)?$/.test(toks[i + 1].str) && toks[i + 1].item === t.item) { m = [null, t.str, toks[i + 1].str]; }
     if (!m) continue;
     const val = parseFloat(m[2]);
-    if (m[1] === "E") { let x = t.x; const ln = nearestLine(lines, "v", x, t.y); if (ln) x = ln; E.push({ x, val }); }
-    else { let y = t.y; const ln = nearestLine(lines, "h", y, t.x); if (ln) y = ln; N.push({ y, val }); }
+    const it = items[t.item] || {}, a = (it.angle || 0) * Math.PI / 180, w = it.width || 0, h = it.height || it.size || 0;   // centre of the label, for a grid drawn rotated
+    const cx = (it.x ?? t.x) + Math.cos(a) * w / 2 - Math.sin(a) * h / 2, cy = (it.y ?? t.y) + Math.sin(a) * w / 2 + Math.cos(a) * h / 2;
+    if (m[1] === "E") { let x = t.x; const ln = nearestLine(lines, "v", x, t.y); if (ln) x = ln; E.push({ x, val, cx, cy }); }
+    else { let y = t.y; const ln = nearestLine(lines, "h", y, t.x); if (ln) y = ln; N.push({ y, val, cx, cy }); }
   }
   const fe = fitLine(E.map(p => [p.x, p.val])), fn = fitLine(N.map(p => [p.y, p.val]));
-  if (!fe || !fn) return { ok: false, eLabels: E, nLabels: N };
-  const mPerPt = (Math.abs(fe.a) + Math.abs(fn.a)) / 2;
-  if (Math.abs(Math.abs(fe.a) - Math.abs(fn.a)) / mPerPt > 0.03) return { ok: false, eLabels: E, nLabels: N, reason: "E and N scales differ" };
-  return { ok: true, mPerPt, eLabels: E, nLabels: N,
-    toWorld: (x, y) => ({ X: fe.a * x + fe.b, Y: fn.a * y + fn.b }), fromWorld: (X, Y) => ({ x: (X - fe.b) / fe.a, y: (Y - fn.b) / fn.a }) };
+  const spacing = gridSpacing(E, N);
+  if (fe && fn) {
+    const mPerPt = (Math.abs(fe.a) + Math.abs(fn.a)) / 2;
+    const rms = Math.sqrt((E.reduce((s, p) => s + (p.val - fe.a * p.x - fe.b) ** 2, 0) + N.reduce((s, p) => s + (p.val - fn.a * p.y - fn.b) ** 2, 0)) / (E.length + N.length));
+    if (Math.abs(Math.abs(fe.a) - Math.abs(fn.a)) / mPerPt <= 0.03 && !(E.length + N.length > 4 && rms > Math.max(0.5, 0.03 * spacing)))
+      return { ok: true, mPerPt, eLabels: E, nLabels: N, rotationDeg: 0,
+        toWorld: (x, y) => ({ X: fe.a * x + fe.b, Y: fn.a * y + fn.b }), fromWorld: (X, Y) => ({ x: (X - fe.b) / fe.a, y: (Y - fn.b) / fn.a }) };
+  }
+  const r = rotatedGrid(E, N, spacing); if (r) return { ...r, eLabels: E, nLabels: N };
+  return { ok: false, eLabels: E, nLabels: N, reason: fe && fn ? "E and N labels do not fit one grid" : "too few grid labels" };
+}
+/** Interval between grid lines: the commonest step between distinct label values. */
+function gridSpacing(E, N) {
+  const steps = []; for (const L of [E, N]) { const v = [...new Set(L.map(p => p.val))].sort((a, b) => a - b); for (let i = 1; i < v.length; i++) steps.push(v[i] - v[i - 1]); }
+  steps.sort((a, b) => a - b); return steps.length ? steps[steps.length >> 1] : 0;
+}
+/**
+ * A coordinate grid drawn rotated to the sheet (the plan turned to fit the site, north arrow askew): E/N labels sit on
+ * their lines at the sheet edges, so a similarity transform E = a x - b y + e, N = b x + a y + n is fitted to the label
+ * centres by least squares. Needs three labels a side over at least two lines each and a close fit (the labels at both
+ * ends of a line sit the same side of it, so their offset only moves the origin a little). A label that does not fit
+ * (a coordinate in a table, a typo) is dropped, the worst first, up to a quarter of them.
+ */
+function rotatedGrid(E0, N0, spacing) {
+  const tol = Math.max(0.5, 0.03 * spacing); let E = E0.slice(), N = N0.slice();
+  for (let drop = 0; drop <= Math.floor((E0.length + N0.length) / 4); drop++) {
+    if (E.length < 3 || N.length < 3 || new Set(E.map(p => p.val)).size < 2 || new Set(N.map(p => p.val)).size < 2) return null;
+    const f = similarityFit(E, N); if (!f) return null;
+    if (f.rms <= tol) return { ok: true, mPerPt: f.k, rotationDeg: f.rotationDeg, rmsM: f.rms, rotated: true, dropped: E0.length + N0.length - E.length - N.length, toWorld: f.toWorld, fromWorld: f.fromWorld };
+    let worst = null; for (const p of E) { const r = Math.abs(p.val - f.toWorld(p.cx, p.cy).X); if (!worst || r > worst.r) worst = { p, r, e: true }; } for (const p of N) { const r = Math.abs(p.val - f.toWorld(p.cx, p.cy).Y); if (!worst || r > worst.r) worst = { p, r, e: false }; }
+    if (worst.e) E = E.filter(p => p !== worst.p); else N = N.filter(p => p !== worst.p);
+  }
+  return null;
+}
+function similarityFit(E, N) {
+  const all = [...E, ...N], mx = all.reduce((s, p) => s + p.cx, 0) / all.length, my = all.reduce((s, p) => s + p.cy, 0) / all.length;
+  const rows = [...E.map(p => [[p.cx - mx, -(p.cy - my), 1, 0], p.val]), ...N.map(p => [[p.cy - my, p.cx - mx, 0, 1], p.val])];
+  const A = Array.from({ length: 4 }, () => new Array(5).fill(0));
+  for (const [r, v] of rows) for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) A[i][j] += r[i] * r[j]; A[i][4] += r[i] * v; }
+  for (let c = 0; c < 4; c++) { let piv = c; for (let i = c + 1; i < 4; i++) if (Math.abs(A[i][c]) > Math.abs(A[piv][c])) piv = i; [A[c], A[piv]] = [A[piv], A[c]]; if (Math.abs(A[c][c]) < 1e-12) return null;
+    for (let i = 0; i < 4; i++) if (i !== c) { const f = A[i][c] / A[c][c]; for (let j = c; j < 5; j++) A[i][j] -= f * A[c][j]; } }
+  const [a, b, e, n] = A.map((r, i) => r[4] / r[i]); const k = Math.hypot(a, b); if (!(k > 0)) return null;
+  const rms = Math.sqrt(rows.reduce((s, [r, v]) => s + (v - (r[0] * a + r[1] * b + r[2] * e + r[3] * n)) ** 2, 0) / rows.length);
+  return { k, rms, rotationDeg: Math.atan2(b, a) * 180 / Math.PI,
+    toWorld: (x, y) => ({ X: a * (x - mx) - b * (y - my) + e, Y: b * (x - mx) + a * (y - my) + n }),
+    fromWorld: (X, Y) => { const u = X - e, v = Y - n; return { x: mx + (a * u + b * v) / (k * k), y: my + (-b * u + a * v) / (k * k) }; } };
 }
 function nearestLine(lines, kind, coord, other) {
   let best = null, bd = 6;
