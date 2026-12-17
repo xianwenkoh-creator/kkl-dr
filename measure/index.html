@@ -182,7 +182,7 @@ import { pageTextItems, pageGeometry } from "../earthworks/pdfgeom.js";
 import { parseSpotLevels, scaleFromDeclared, toCSV } from "../earthworks/engine.js";
 import { normUnit, depthBand, bandLabel, parseRates, buildQuote, isEarthworkRow, EXAMPLE_RATES } from "../earthworks/pricing.js";
 import { SECTION_TYPES, typeById, runRows, eachRows, endH, checkType } from "../earthworks/sections.js";
-import { buildIndex, snap, shapeAt, pathNear, runFrom, similarShapes, orientedSize, polylineLength, ringArea, centroid, rowQty, rowFormula, abstract, scalesOnSheet, parseSizeText, calcCell, cutParts, findItems } from "../earthworks/measure.js";
+import { buildIndex, snap, shapeAt, pathNear, runFrom, similarShapes, orientedSize, polylineLength, ringArea, centroid, rowQty, rowFormula, abstract, scalesOnSheet, paperSize, parseSizeText, calcCell, cutParts, findItems } from "../earthworks/measure.js";
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 // Messages and questions are drawn in the page: browser alert/confirm boxes and direct downloads are blocked where the tool runs embedded.
@@ -213,7 +213,7 @@ async function loadPage(no) {
   state.rs = Math.max(1, Math.min(2.5, 5200 / Math.max(base.width, base.height))); const vp = page.getViewport({ scale: state.rs }); state.vp = vp;
   const canvas = $("#pg"); canvas.width = vp.width; canvas.height = vp.height; const ov = $("#ov"); ov.setAttribute("width", vp.width); ov.setAttribute("height", vp.height); ov.setAttribute("viewBox", `0 0 ${vp.width} ${vp.height}`);
   $("#empty").hidden = true; await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-  state.items = await pageTextItems(page); state.geom = await pageGeometry(page, pdfjsLib.OPS); state.index = buildIndex(state.geom.paths);
+  state.pageSize = paperSize(base.width, base.height); state.items = await pageTextItems(page); state.geom = await pageGeometry(page, pdfjsLib.OPS); state.index = buildIndex(state.geom.paths);
   state.levels = parseSpotLevels(state.items, { min: -60, max: 300, excludePrefixes: ["CH", "E", "N", "DIM", "D", "H"] }); // invert levels (IL) count here: drains and sumps are measured from them state.pageArea = base.width * base.height;
   state.found = findItems(state.index, state.items, { maxArea: state.pageArea * 0.6 }); state.findSel = null; state.taken = {};
   const closed = state.geom.paths.filter(p => p.closed).length;
@@ -229,7 +229,12 @@ function setupScale() {
   $("#scaleChips").innerHTML = sc.distinct.map(n => `<button class="tiny" data-s="${n}" title="${sc.counts[n]} time(s) on this sheet">1:${n}</button>`).join("");
   $$("#scaleChips button").forEach(b => b.addEventListener("click", () => setScale(scaleFromDeclared(+b.dataset.s), "1:" + b.dataset.s + " (written on sheet)")));
   if (saved) setScale(saved.mPerPt, saved.src, true);
-  else if (sc.distinct.length) { const title = sc.all.find(o => /scale/i.test(o.text)) || sc.all[0]; const n = sc.distinct.length === 1 ? sc.distinct[0] : title.scale; setScale(scaleFromDeclared(n), `1:${n} (written on sheet${sc.distinct.length > 1 ? "; " + sc.distinct.length + " scales on this sheet, check which applies" : ""}), not yet checked`); }
+  else if (sc.best) { const n = sc.best, notes = [sc.labelled ? "written beside “Scale”" : "written on sheet"];
+    if (sc.distinct.length > 1) notes.push(`${sc.distinct.length} scales on this sheet, check which applies`);
+    if (sc.gradients.length) notes.push(`${sc.gradients.length} gradient${sc.gradients.length > 1 ? "s" : ""} (GR 1:n, G=1:n…) left out`);
+    if (sc.paper && state.pageSize && sc.paper !== state.pageSize) notes.push(`⚠ scale is for ${sc.paper} but this PDF page is ${state.pageSize}: set the scale by two clicks on a known dimension`);
+    setScale(scaleFromDeclared(n), `1:${n} (${notes.join("; ")}), not yet checked`); }
+  else if (sc.distinct.length) { state.mPerPt = null; state.scaleSrc = ""; $("#scaleStat").innerHTML = `<b style="color:var(--bad)">not set</b>: ${sc.distinct.length} scales written on this sheet: pick one above, or set by two clicks`; }
   else { state.mPerPt = null; state.scaleSrc = ""; $("#scaleStat").innerHTML = `<b style="color:var(--bad)">not set</b>: enter 1:n or set by two clicks`; }
 }
 function setScale(m, src, quiet) {
@@ -315,7 +320,7 @@ $("#inner").addEventListener("click", e => {
   if (state.mode === "level") { let best = null; for (const l of state.levels) { const d = Math.hypot(l.x - raw[0], l.y - raw[1]); if (d < 40 && (!best || d < best.d)) best = { d, l }; } if (best) { if (typeof state.pick === "function") state.pick(best.l.value); else { $("#" + state.pick).value = best.l.value; setMode("pan"); } } return; }
   if (!needScale()) return;
   if (state.mode === "shape") { const pi = shapeAt(state.index, raw[0], raw[1], { maxArea: state.pageArea * 0.6 }); if (pi < 0) return; const all = $("#optSimilar").checked ? similarShapes(state.index, pi) : [pi]; addRow(shapeDims(P[pi].pts, all.length)(false), all.map(i => ({ kind: "poly", pts: P[i].pts }))); return; }
-  if (state.mode === "run") { const pi = pathNear(state.index, raw[0], raw[1], 7 / (state.zoom * state.rs)); if (pi < 0) return; const r = runFrom(state.index, pi); addRow(lineDims(r.length, r.paths.length > 1 ? `run of ${r.paths.length} joined lines picked from the drawing` : "line picked from the drawing"), [{ kind: "line", pts: r.pts }]); return; }
+  if (state.mode === "run") { const pi = pathNear(state.index, raw[0], raw[1], 7 / (state.zoom * state.rs)); if (pi < 0) return; const r = runFrom(state.index, pi); addRow(lineDims(r.length, (r.paths.length > 1 ? `run of ${r.paths.length} joined lines picked from the drawing` : "line picked from the drawing") + (r.gaps > 0 && state.mPerPt ? `, ${r2(r.gaps * state.mPerPt)} m of gaps between dashes included` : "")), [{ kind: "line", pts: r.pts }]); return; }
   if (["area", "length"].includes(state.mode)) { state.draft.push(snapped(raw)); draw(); return; }
   if (state.mode === "count") { state.draft.push(raw); draw(); }
 });
@@ -484,7 +489,7 @@ function foundList() { const f = state.found; if (!f) return []; const all = $("
   const grey = c => /^#(..)\1\1$/i.test(c); f.lines.forEach((l, i) => { if (all || (l.note && (l.size || l.tag || !grey(l.pen.rgb)))) out.push({ key: "l" + i, l }); });
   const byP = new Map(); for (const t of f.tags) { if (!all && t.onShapes >= t.count) continue; const e = byP.get(t.prefix) || { prefix: t.prefix, tags: [], count: 0, items: [], schedule: null }; e.tags.push(t.tag); e.count += t.count; e.items.push(...t.items); if (t.schedule) e.schedule = e.schedule || t.schedule; byP.set(t.prefix, e); }
   [...byP.values()].forEach((t, i) => out.push({ key: "t" + i, t })); return out; }
-function foundGeo(x) { const P = state.geom.paths; if (x.s) return x.s.members.map(i => ({ kind: "poly", pts: P[i].pts })); if (x.l) return x.l.paths.map(i => ({ kind: "line", pts: P[i].pts })); return [{ kind: "pts", pts: x.t.items.map(i => [state.items[i].x, state.items[i].y]) }]; }
+function foundGeo(x) { const P = state.geom.paths; if (x.s) return x.s.members.map(i => ({ kind: "poly", pts: P[i].pts })); if (x.l) return (x.l.lines || x.l.paths.map(i => P[i].pts)).map(pts => ({ kind: "line", pts })); return [{ kind: "pts", pts: x.t.items.map(i => [state.items[i].x, state.items[i].y]) }]; }
 function foundOverlay() { const x = state.findSel && foundList().find(q => q.key === state.findSel); if (!x) return ""; const w = 3 / Math.min(1, state.zoom);
   return foundGeo(x).map(g => g.kind === "pts" ? g.pts.map(q => { const [a, b] = toPx(q); return `<circle cx="${a}" cy="${b}" r="${11 * w / 3}" fill="none" stroke="#ff6a00" stroke-width="${w}" stroke-dasharray="${2 * w} ${w}" pointer-events="none"/>`; }).join("") : `<${g.kind === "poly" ? "polygon" : "polyline"} points="${g.pts.map(q => toPx(q).join(",")).join(" ")}" fill="none" stroke="#ff6a00" stroke-width="${g.kind === "poly" ? w : 2 * w}" stroke-opacity=".9" stroke-dasharray="${2.5 * w} ${1.3 * w}" pointer-events="none"/>`).join(""); }
 const penLine = pen => `<span class="penln" style="border-top-color:${pen.rgb};border-top-style:${pen.dashed ? "dashed" : "solid"}" title="${esc(pen.key)}"></span>`;
@@ -501,7 +506,7 @@ function renderFind() {
     let size = "", note = "", take = ""; const checks = [];
     if (x.s) { const s = x.s; size = (s.shape === "circle" ? `Ø ${m(s.L)} m` : s.shape === "rect" ? `${m(s.L)} x ${m(s.W)} m` : `${m(s.L)} x ${m(s.W)} m overall`) + ` · ${k ? fmt(s.shape === "circle" ? Math.PI * (s.L * k) ** 2 / 4 : s.area * k * k) : "?"} m² each`; checks.push(...s.checks);
       if (s.schedule) note = `schedule: ${s.schedule.size ? s.schedule.size.map(v => fmt(v * 1000, 0)).join(" x ") + " · " : ""}${s.schedule.nos ?? "?"} nos`; take = btn(x.key, "nr", "nr") + btn(x.key, "m2", "m²") + btn(x.key, "m3", "m³") + btn(x.key, "m", "m perim.") + btn(x.key, "each", "chambers…"); }
-    else if (x.l) { size = `${m(x.l.length)} m in ${x.l.paths.length} piece${x.l.paths.length === 1 ? "" : "s"}`; note = x.l.note && x.l.note !== foundName(x) ? x.l.note : x.l.note ? "(note beside the line)" : ""; take = btn(x.key, "m", "m") + btn(x.key, "m2", "m²") + btn(x.key, "m3", "m³") + btn(x.key, "run", "section…"); }
+    else if (x.l) { const n = x.l.pieces ?? x.l.paths.length; size = `${m(x.l.length)} m in ${n} piece${n === 1 ? "" : "s"}` + (x.l.gaps > 0.5 ? ` · dashes joined: ${m(x.l.gaps)} m of gaps included` : "") + (x.l.legend > 0 ? ` · legend sample ${m(x.l.legend)} m left out` : ""); note = x.l.note && x.l.note !== foundName(x) ? x.l.note : x.l.note ? "(note beside the line)" : ""; take = btn(x.key, "m", "m") + btn(x.key, "m2", "m²") + btn(x.key, "m3", "m³") + btn(x.key, "run", "section…"); }
     else { size = x.t.tags.length > 1 ? x.t.tags.join(", ") : ""; if (x.t.schedule) { note = `schedule: ${x.t.schedule.nos ?? "?"} nos`; if (x.t.schedule.nos != null && x.t.tags.length === 1 && x.t.schedule.nos !== x.t.count) checks.push(`schedule says ${x.t.schedule.nos}, ${x.t.count} labels on plan`); } take = btn(x.key, "nr", "nr"); }
     const nos = x.s ? x.s.count : x.t ? x.t.count : "";
     html += `<tr data-k="${x.key}" class="${state.findSel === x.key ? "fsel" : ""}"><td class="pad">${x.s || x.l ? penLine((x.s || x.l).pen) : ""}<b>${esc(foundName(x))}</b></td><td class="num pad">${nos}</td><td class="pad">${esc(size)}</td><td class="pad">${esc(note)}</td><td class="pad">${checks.map(c => `<div class="warn">⚠ ${esc(c)}</div>`).join("")}</td><td class="pad" style="white-space:nowrap">${take} ${took(x.key)}</td></tr>`; }
@@ -524,7 +529,7 @@ function takeFound(key, unit) {
       const sch = s.schedule && s.schedule.size; if (unit === "m3" && tmpl().D === "" && sch && sch.length > 2) { part.D = sch[2]; part.desc = "D = thickness from the schedule: add blinding / working depth for excavation"; }
       part.working = `found on the sheet: ${s.count} identical outline${s.count === 1 ? "" : "s"}${s.label ? " marked " + s.label : ""}${s.schedule && s.schedule.nos != null ? `, schedule ${s.schedule.nos} nos` : ""}${part.working ? "; " + part.working.replace(/; \d+ identical outlines found on the sheet$/, "") : ""}`;
       row = addRow(part, foundGeo(x)); }
-    else if (x.l) { const part = lineDims(x.l.length, `line type ${x.l.pen.key}${x.l.note ? ` (“${x.l.note}”)` : ""}: ${x.l.paths.length} piece${x.l.paths.length === 1 ? "" : "s"} found on the sheet, total`); if (unit !== "m" && x.l.size && tmpl().W === "") part.W = x.l.size.dims[0]; row = addRow(part, foundGeo(x)); }
+    else if (x.l) { const n = x.l.pieces ?? x.l.paths.length, k = state.mPerPt; const part = lineDims(x.l.length, `line type ${x.l.pen.key}${x.l.note ? ` (“${x.l.note}”)` : ""}: ${n} piece${n === 1 ? "" : "s"} found on the sheet, total${x.l.gaps > 0.5 ? ` with ${r2(x.l.gaps * k)} m of gaps between dashes` : ""}${x.l.legend > 0 ? `; legend sample ${r2(x.l.legend * k)} m left out` : ""}`); if (unit !== "m" && x.l.size && tmpl().W === "") part.W = x.l.size.dims[0]; row = addRow(part, foundGeo(x)); }
     else row = addRow({ nos: x.t.count, desc: "alt-click a marker to drop one (schedule, legend)", working: `labels ${x.t.tags.join(", ")} found ${x.t.count} times on the sheet${x.t.schedule && x.t.schedule.nos != null ? `; schedule ${x.t.schedule.nos} nos` : ""}` }, foundGeo(x));
   } finally { $("#tUnit").value = keepU; $("#tItem").value = keepI; }
   if (row) { (state.taken[key] = state.taken[key] || []).push(row.id); renderFind(); const q = rowQty(row); say(`Row ${row.id}: ${row.item} — ${q == null ? "incomplete: add the missing dimension in the dims list" : fmt(q, row.unit === "nr" ? 0 : 2) + " " + row.unit}.`, 4000); }

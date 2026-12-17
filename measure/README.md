@@ -13,6 +13,10 @@ It runs in the browser. The drawing is opened from the QS's own computer and is 
 2. **Scale** — every scale written on the sheet is offered as a button (title blocks often say
    "As indicated" with the real scale under each view). Check or set the scale with two clicks over a
    known dimension. The check is recorded against the sheet and goes into the Excel drawing list.
+   The tool starts from the scale written beside the word "Scale" (the title block), not the first 1:n it
+   finds: drainage plans are full of gradients written the same way (`GR 1:250`, `G=1:400`,
+   `600 WIDE DRAIN-1:300`), and those are left out. If the title block gives a sheet size (`1:750 @ A1`) and
+   the PDF page is another size (printed to A3), it says so: set the scale by two clicks.
 3. **Item** — section, item, BQ reference, unit (m3, m2, m, nr, t), width, depth or thickness, factor,
    working space and side slope. Depth can be typed as a build-up (`1.5+0.15+0.05`) or taken from two
    levels on the sheet (top − bottom + extra); the build-up stays a formula in Excel. Items used
@@ -143,6 +147,14 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
 - **Found on sheet** groups outlines by pen and shape. Hatching, title blocks and frames can appear
   too (tick the box to see everything; untick to keep to marked items and noted lines). A line type
   is one pen: if two drain sizes share a pen, take them with Pick run instead.
+- **How CAD prints line work**: Civil 3D and AutoCAD often print a thick polyline as filled triangles and a
+  dashed line as separate dashes. The tool reads a filled strip as a line along its middle and joins dashes
+  across their gaps, so line lengths and Pick run follow the drafted line. Legend samples (the same short
+  sample of each line type set out in a column) are left out of the totals. Line types told apart only by
+  their tick marks (French drain Type 1, 2a, 3a on the same base line) come out as one line type: split
+  them with Pick run.
+- **Sheets printed from MicroStation** can have no text at all (the lettering is drawn as lines): no scale,
+  labels or levels can be read. Set the scale by two clicks on the bar scale and type the levels.
 - **Tag count** counts text. A tag that also appears in a schedule or legend is counted there too;
   alt-click a marker to drop it.
 - **Levels in sections and profiles** are often drawn as graphics, not text, and cannot be picked;

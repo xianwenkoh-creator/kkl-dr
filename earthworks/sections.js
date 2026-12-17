@@ -34,6 +34,7 @@ const P = (k, label, v) => ({ k, label, v });
  *   run types: L defaults to the stretch length (len); W, D may use H. cut: excavation (gets working space and side slope,
  *   and feeds backfill and disposal); sv: structure volume per metre below ground when it is not simply W x D (retaining walls).
  *   rebar: name of a kg/m3 dimension: adds a reinforcement row (t) on the same dims. once: counted once per run (weepholes).
+ *   A part that comes to nothing (a dimension set to 0: no haunches, no hardcore) gives no row. nos on an m part times the length.
  *   each types: one set of rows per chamber depth; L, W, D are per chamber.
  */
 export const SECTION_TYPES = [
@@ -55,16 +56,21 @@ export const SECTION_TYPES = [
       { item: "Supply and lay precast U-drain", unit: "m" },
     ] },
   { id: "culvert", name: "RC box culvert", kind: "run", section: "Drainage", H: "internal height", top: "Soffit", bottom: "Invert",
-    params: [P("B", "Internal width", 1.5), P("t", "Wall thickness", 0.25), P("ts", "Top slab thickness", 0.25), P("tb", "Base thickness", 0.25), P("cov", "Fill over top slab", 0.5), P("bl", "Blinding thickness", 0.075), P("ws", "Working space each side", 0.6), P("s", "Side slope 1:", 0), P("kc", "Rebar, kg/m³", 130)],
+    params: [P("B", "Internal width", 1.5), P("t", "Wall thickness", 0.25), P("ts", "Top slab thickness", 0.25), P("tb", "Base thickness", 0.25), P("hh", "Haunch size (0 = none)", 0.15), P("nh", "Haunches: 2 top, 4 top and bottom", 4), P("bt", "Mass concrete benching in invert (0 = none)", 0), P("ch", "Invert channel, 1 = yes", 0), P("hc", "Hardcore under blinding (0 = none)", 0), P("cov", "Fill over top slab", 0.5), P("bl", "Blinding thickness", 0.075), P("ws", "Working space each side", 0.6), P("s", "Side slope 1:", 0), P("kc", "Rebar, kg/m³", 130)],
     parts: [
-      { item: "Excavate for culvert", unit: "m3", cut: true, W: "B+2*t", D: "cov+ts+H+tb+bl" },
+      { item: "Excavate for culvert", unit: "m3", cut: true, W: "B+2*t", D: "cov+ts+H+tb+bl+hc" },
+      { item: "Hardcore under culvert", unit: "m3", W: "B+2*t", D: "hc" },
       { item: "Lean concrete blinding under culvert", unit: "m3", W: "B+2*t", D: "bl" },
       { item: "Concrete to culvert base", unit: "m3", W: "B+2*t", D: "tb", rebar: "kc" },
       { item: "Concrete to culvert walls", unit: "m3", W: "2*t", D: "H", rebar: "kc" },
       { item: "Concrete to culvert top slab", unit: "m3", W: "B+2*t", D: "ts", rebar: "kc" },
-      { item: "Formwork to culvert walls (both faces)", unit: "m2", W: "4*H" },
-      { item: "Formwork to soffit of top slab", unit: "m2", W: "B" },
+      { item: "Concrete to culvert haunches", unit: "m3", W: "nh*hh", D: "hh/2", rebar: "kc" },
+      { item: "Mass concrete benching to culvert invert", unit: "m3", W: "B", D: "bt" },
+      { item: "Formwork to culvert walls (both faces)", unit: "m2", W: "4*H-nh*hh" },
+      { item: "Formwork to soffit of top slab", unit: "m2", W: "B-min(nh,2)*hh" },
+      { item: "Formwork to culvert haunches", unit: "m2", W: "nh*hh*sqrt(2)" },
       { item: "Formwork to edges of base and top slab", unit: "m2", W: "2*(tb+ts)" },
+      { item: "Invert channel to culvert", unit: "m", nos: "ch" },
     ] },
   { id: "rw-cant", name: "RC cantilever retaining wall", kind: "run", section: "Retaining wall", H: "stem height (top of base to top of wall)", top: "Top of wall", bottom: "Top of base",
     params: [P("Bw", "Base width", 2.0), P("tb", "Base thickness", 0.35), P("ts", "Stem thickness", 0.25), P("heel", "Heel (behind stem)", 1.2), P("cov", "Ground over base in front", 0.5), P("bl", "Blinding thickness", 0.075), P("ws", "Working space each side", 0.6), P("s", "Side slope 1:", 0), P("g", "Granular drainage layer width", 0.3), P("sw", "Weephole spacing", 1.5), P("kb", "Rebar in base, kg/m³", 100), P("kw", "Rebar in stem, kg/m³", 120)],
@@ -134,6 +140,8 @@ export function runRows(type, run) {
           else row.W = r4(mean(part.W));
         }
         if (part.unit === "nr") row.nos = part.nos ? Math.ceil(ev(part.nos, (h1 + h2) / 2) - 1e-9) : 1;
+        if (part.unit === "m" && part.nos) row.nos = r4(ev(part.nos, (h1 + h2) / 2));
+        if ((part.unit === "m3" && !(Math.abs(row.W * row.D) > 1e-9)) || (part.unit === "m2" && !(Math.abs(row.W) > 1e-9)) || ((part.unit === "nr" || part.unit === "m") && row.nos !== "" && !(Math.abs(row.nos) > 1e-9))) continue; // comes to nothing
         if (part.cut) { row.ws = ws || ""; row.slope = sl || ""; if (part.sv) row.sv = r3(len * mean(part.sv)); }
         row.working = `${type.name} × ${r3(len)} m (${hTxt}): ${part.unit === "m3" ? `W = ${part.W}, D = ${part.D}` : part.unit === "m2" ? `${part.W} per m` : part.unit === "m" ? "length" : `nos = ${part.nos}`}${part.cut && (ws || sl) ? `; working space ${ws} each side${sl ? `, slope 1:${sl} on the average depth` : ""}` : ""}${part.sv ? `; structure below ground ${part.sv} per m` : ""}`;
         rows.push(row);
@@ -153,6 +161,7 @@ export function eachRows(type, inst) {
     for (const part of type.parts) { try {
       const row = { item: part.item, unit: part.unit, section: type.section, desc: who, run: inst.id, basis: "WORKED OUT", nos: g.nos, L: "", W: "", D: "", meas: part.cut ? "rect" : undefined };
       if (part.unit === "nr") row.nos = g.nos * (part.nos ? ev(part.nos) : 1); else { row.L = r3(ev(part.L)); if (part.unit !== "m") row.W = r4(ev(part.W)); if (part.unit === "m3") row.D = r4(ev(part.D)); }
+      if (part.unit === "nr" ? !(Math.abs(row.nos) > 1e-9) : !(Math.abs(row.L * (part.unit === "m" ? 1 : row.W) * (part.unit === "m3" ? row.D : 1)) > 1e-9)) continue; // comes to nothing
       if (part.cut) { row.ws = ws || ""; row.slope = sl || ""; if (part.sv) row.sv = r3(g.nos * ev(part.sv)); }
       row.working = `${type.name}, ${g.nos} nos at H ${r3(g.h)}: ${["L", "W", "D"].filter(f => part[f]).map(f => `${f} = ${part[f]}`).join(", ") || (part.unit === "nr" ? "count" : "")}${part.cut && (ws || sl) ? `; working space ${ws} all round${sl ? `, slope 1:${sl}` : ""}` : ""}`;
       rows.push(row);
