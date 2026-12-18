@@ -180,6 +180,9 @@ within 0.4 percent of the closed-form mitred-offset volume; and the whole sample
 
 ## Limits to know
 
+- **Markups on a received PDF** (someone's measured lines and areas, clouds, stamps: PDF annotations) are shown but
+  are not read as line work or levels. Numbers that MicroStation plots one glyph at a time are joined back into one
+  value (`2`, `3`, `.`, `415` up a long-section table read as `23.415`).
 - Scanned sheets have no text: levels must be added by hand, or the sheet OCR'd first.
 - On a PDF the platform outlines come from the pen picker when the toe lines are closed paths in their
   own pen; on sheets where toe lines share a pen with hatching or are drawn open, the QS traces them.

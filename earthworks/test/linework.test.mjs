@@ -1,7 +1,7 @@
 // Line work as CAD prints it (found testing on real drainage plans): thick polylines come out as filled triangle strips,
 // dashed lines as separate dashes, gradients are written like scales, and legends repeat every line type. Synthetic sheets only.
 import { test } from "node:test"; import assert from "node:assert/strict";
-import { buildIndex, lineWork, runFrom, findItems, scalesOnSheet, paperSize, textCentre, polylineLength, ringArea } from "../measure.js";
+import { buildIndex, lineWork, runFrom, findItems, scalesOnSheet, paperSize, textCentre, polylineLength, ringArea, stripOf } from "../measure.js";
 import { SECTION_TYPES, runRows } from "../sections.js";
 import { rowQty } from "../measure.js";
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
@@ -85,4 +85,28 @@ test("box culvert to the standard detail: haunches, hardcore, benching and inver
   const b = runRows(set({ hh: 0, hc: 0, bt: 0, ch: 0 }), run).rows, items = new Set(b.map(r => r.item));
   for (const gone of ["Concrete to culvert haunches", "Formwork to culvert haunches", "Hardcore under culvert", "Mass concrete benching to culvert invert", "Invert channel to culvert"]) assert.ok(!items.has(gone), gone + " left out");
   close(qty(b, "Formwork to soffit of top slab"), 40 * 1.5, 1e-9, "full soffit with no haunches");
+});
+
+// A wall drawn on plan as its outline (found on a retaining-wall layout): one closed outline, kinked, with ends that need not be square.
+const Lwall = [[0, -2], [102, -2], [102, 60], [98, 60], [98, 2], [0, 2]];           // centre line (0,0) -> (100,0) -> (100,60), 4 wide
+test("a long thin outline reads as a strip: centre line between the middles of its ends, width = area / length", () => {
+  const s = stripOf(Lwall); close(s.L, 160, 1e-9, "centre line 100 + 60"); close(s.W, 4, 1e-9, "width"); assert.deepEqual(s.sides.slice().sort((a, b) => a - b), [156, 164]);
+  const ends = [s.line[0], s.line[s.line.length - 1]].sort((a, b) => a[0] - b[0]); assert.deepEqual(ends, [[0, 0], [100, 60]]);
+  const skew = stripOf([[3, -2], [102, -2], [102, 60], [98, 60], [98, 2], [-3, 2]]); close(skew.L, 160, 1e-9, "skewed end: to the middle of the end"); close(skew.W, 4, 1e-9, "skewed width");
+  const notch = stripOf([[3, -2], [40, -2], [40, -1], [44, -1], [44, -2], [102, -2], [102, 60], [98, 60], [98, 2], [-3, 2]]); close(notch.L, 161, 1e-9, "a notch in one face is not an end");
+  const U = stripOf([[0, 30], [0, 0], [100, 0], [100, 30], [97, 30], [97, 3], [3, 3], [3, 30]]); close(U.L, 154, 1e-9, "U: 28.5 + 97 + 28.5");
+  const late = stripOf([[50, -2], [102, -2], [102, 60], [98, 60], [98, 2], [0, 2], [0, -2]]); close(late.L, 160, 1e-9, "outline starting mid-side");
+  close(stripOf([[0, 0], [50, 0], [50, 5], [0, 5]]).L, 50, 1e-9, "rectangle"); assert.equal(stripOf([[0, 0], [10, 0], [10, 10], [0, 10]]), null, "a square is not a strip");
+  assert.equal(stripOf(Lwall, { maxW: 3 }), null, "wider than maxW");
+});
+
+test("Pick run on a wall drawn as its outline takes the centre line, not the perimeter; outlines end to end join; one drawn twice counts once", () => {
+  const wall = pen("#000000", 1), paths = [path(Lwall, true, "stroke", wall)], s = 1.5;  // 4 pt wide: thin enough for the line work
+  paths.push(path([[102, 60], [102, 90], [98, 90], [98, 60]], true, "stroke", wall));                  // the next length of wall, sharing the end
+  paths.push(path(Lwall.map(q => q.slice()), true, "stroke", wall));                                     // the first outline drawn again
+  const idx = buildIndex(paths), r = runFrom(idx, 0); close(r.length, 190, 1e-6, "160 + 30 along the centre line"); assert.equal(r.outlines, 2); assert.equal(r.strip, null);
+  const e = lineWork(idx).pens.get(wall.key); close(e.length, 190, 1e-6, "pen total counts the duplicate once"); assert.equal(e.pieces, 2);
+  const one = runFrom(buildIndex([path(Lwall, true, "stroke", wall)]), 0); close(one.length, 160, 1e-9, "one outline"); close(one.strip.W, 4, 1e-9, "its width"); close(polylineLength(Lwall, true), 328, 1e-9, "(its perimeter)");
+  const wide = Lwall.map(([x, y]) => [x * s * 4, y * s * 4]), w2 = runFrom(buildIndex([path(wide, true, "stroke", wall)]), 0);   // 24 pt wide: not line work, still a strip when picked
+  close(w2.length, 160 * 6, 1e-6, "wide outline picked: centre line"); assert.equal(w2.outlines, 1);
 });

@@ -36,6 +36,8 @@ const P = (k, label, v) => ({ k, label, v });
  *   rebar: name of a kg/m3 dimension: adds a reinforcement row (t) on the same dims. once: counted once per run (weepholes).
  *   A part that comes to nothing (a dimension set to 0: no haunches, no hardcore) gives no row. nos on an m part times the length.
  *   each types: one set of rows per chamber depth; L, W, D are per chamber.
+ * H from the two levels is top − bottom (T − B); a type with bottomToe also takes the toe level (underside of base) as its
+ * bottom level, for a run that says so (run.lv = "toe"), and works H out by HlvToe (T − B − tb: the base comes off).
  */
 export const SECTION_TYPES = [
   { id: "drain-cis", name: "RC U-drain, cast in situ", kind: "run", section: "Drainage", H: "internal depth (top of wall to invert)", top: "Top of drain", bottom: "Invert",
@@ -73,6 +75,7 @@ export const SECTION_TYPES = [
       { item: "Invert channel to culvert", unit: "m", nos: "ch" },
     ] },
   { id: "rw-cant", name: "RC cantilever retaining wall", kind: "run", section: "Retaining wall", H: "stem height (top of base to top of wall)", top: "Top of wall", bottom: "Top of base",
+    bottomToe: "Toe (underside of base)", HlvToe: "T-B-tb",
     params: [P("Bw", "Base width", 2.0), P("tb", "Base thickness", 0.35), P("ts", "Stem thickness", 0.25), P("heel", "Heel (behind stem)", 1.2), P("cov", "Ground over base in front", 0.5), P("bl", "Blinding thickness", 0.075), P("ws", "Working space each side", 0.6), P("s", "Side slope 1:", 0), P("g", "Granular drainage layer width", 0.3), P("sw", "Weephole spacing", 1.5), P("kb", "Rebar in base, kg/m³", 100), P("kw", "Rebar in stem, kg/m³", 120)],
     parts: [
       { item: "Excavate for retaining wall base", unit: "m3", cut: true, W: "Bw", D: "cov+tb+bl", sv: "Bw*(tb+bl)+ts*cov" },
@@ -108,11 +111,20 @@ const r3 = v => Math.round(v * 1000) / 1000, r4 = v => Math.round(v * 10000) / 1
 const num = v => (v === "" || v == null || !isFinite(+v)) ? null : +v;
 /** H of a stretch end: typed H, else top level − bottom level. null when neither is given. */
 export function endH(h, top, bottom) { const H = num(h); if (H != null) return H; const a = num(top), b = num(bottom); return a != null && b != null ? r4(a - b) : null; }
+/** What the bottom level of a run (or set of chambers) is: the type's bottom, or its toe when the run takes toe levels. */
+export const bottomOf = (type, run) => (run && run.lv === "toe" && type && type.bottomToe) || (type && type.bottom) || "";
+/** H of a stretch end for a type and run: typed H, else from the two levels (top − bottom, or by HlvToe for toe levels). */
+export function levelsH(type, run, h, top, bottom) {
+  const H = num(h); if (H != null) return H; const a = num(top), b = num(bottom); if (a == null || b == null) return null;
+  if (!(run && run.lv === "toe" && type && type.HlvToe)) return r4(a - b);
+  const vars = { T: a, B: b }; for (const p of type.params) vars[p.k] = +p.v; return r4(evalExpr(type.HlvToe, vars));
+}
 /** Check a section type: every formula must evaluate with its dimensions (and H, len). Returns a list of problems. */
 export function checkType(type) {
   const vars = { H: 1, len: 10 }; for (const p of type.params) vars[p.k] = num(p.v) ?? NaN; const out = [];
   for (const p of type.params) if (num(p.v) == null) out.push(`${p.label}: not a number`);
   for (const part of type.parts) for (const f of ["L", "W", "D", "nos", "sv"]) if (part[f] != null && part[f] !== "") { try { evalExpr(part[f], vars); } catch (e) { out.push(`${part.item}, ${f}: ${e.message}`); } }
+  if (type.HlvToe) { try { evalExpr(type.HlvToe, { ...vars, T: 10, B: 5 }); } catch (e) { out.push(`H from the toe level: ${e.message}`); } }
   return out;
 }
 const simpson = (f, a, b) => (f(a) + 4 * f((a + b) / 2) + f(b)) / 6;
@@ -127,10 +139,12 @@ export function runRows(type, run) {
   const ws = +base.ws || 0, sl = +base.s || 0, tot = (run.stretches || []).reduce((a, s) => a + (num(s.len) || 0), 0);
   if (type.kind !== "run") return { rows, problems: ["not a run type"] };
   (run.stretches || []).forEach((st, k) => {
-    const len = num(st.len), h1 = endH(st.h1, st.top1, st.bot1), h2 = endH(st.h2, st.top2, st.bot2) ?? h1, label = `${run.ref || "run"} ${st.note || `stretch ${k + 1}`}`;
+    let h1, h2; const len = num(st.len), label = `${run.ref || "run"} ${st.note || `stretch ${k + 1}`}`;
+    try { h1 = levelsH(type, run, st.h1, st.top1, st.bot1); h2 = levelsH(type, run, st.h2, st.top2, st.bot2) ?? h1; } catch (e) { problems.push(`${label}: ${e.message}`); return; }
     if (!len || len <= 0) { problems.push(`${label}: no length`); return; } if (h1 == null) { problems.push(`${label}: no ${type.H} (type it, or the two levels)`); return; }
     const at = H => ({ ...base, H, len }); const ev = (e, H) => evalExpr(e, at(H)); const mean = e => simpson(H => ev(e, H), h1, h2);
-    const hTxt = h1 === h2 ? `H ${r3(h1)}` : `H ${r3(h1)} → ${r3(h2)}, average ${r3((h1 + h2) / 2)}`;
+    const toe = run.lv === "toe" && type.HlvToe && (num(st.h1) == null || num(st.h2) == null) ? `, H = ${type.top.toLowerCase()} − toe − base` : "";
+    const hTxt = (h1 === h2 ? `H ${r3(h1)}` : `H ${r3(h1)} → ${r3(h2)}, average ${r3((h1 + h2) / 2)}`) + toe;
     for (const part of type.parts) {
       if (part.once) continue;
       try {
@@ -156,7 +170,7 @@ export function runRows(type, run) {
 export function eachRows(type, inst) {
   const rows = [], problems = [], base = {}; for (const p of type.params) base[p.k] = +p.v; const ws = +base.ws || 0, sl = +base.s || 0;
   const groups = new Map();
-  for (const it of inst.items || []) { const h = endH(it.h, it.top, it.bot); const n = num(it.nos) ?? 1; if (h == null) { problems.push(`${it.ref || inst.ref}: no ${type.H}`); continue; } const g = groups.get(h) || { h, nos: 0, refs: [] }; g.nos += n; if (it.ref) g.refs.push(it.ref); groups.set(h, g); }
+  for (const it of inst.items || []) { let h; try { h = levelsH(type, inst, it.h, it.top, it.bot); } catch (e) { problems.push(`${it.ref || inst.ref}: ${e.message}`); continue; } const n = num(it.nos) ?? 1; if (h == null) { problems.push(`${it.ref || inst.ref}: no ${type.H}`); continue; } const g = groups.get(h) || { h, nos: 0, refs: [] }; g.nos += n; if (it.ref) g.refs.push(it.ref); groups.set(h, g); }
   for (const g of groups.values()) { const vars = { ...base, H: g.h, len: 0 }, ev = e => evalExpr(e, vars), who = `${inst.ref || type.name}${g.refs.length ? " " + g.refs.join(", ") : ""}: H ${r3(g.h)}`;
     for (const part of type.parts) { try {
       const row = { item: part.item, unit: part.unit, section: type.section, desc: who, run: inst.id, basis: "WORKED OUT", nos: g.nos, L: "", W: "", D: "", meas: part.cut ? "rect" : undefined };

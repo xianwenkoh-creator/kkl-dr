@@ -24,10 +24,18 @@ It runs in the browser. The drawing is opened from the QS's own computer and is 
 4. **Measure**
    - **Pick shape** — click inside an outline. On a CAD or Revit PDF the tool uses the drawing's own
      line work, so nothing is traced: a rectangle comes in as L x W, anything else as area and
-     perimeter. With "all identical shapes" ticked, one click finds every copy on the sheet,
+     perimeter. A long thin outline (a wall drawn as its outline) comes in as its centre line x its
+     width. With "all identical shapes" ticked, one click finds every copy on the sheet,
      including rotated or mirrored ones and CAD blocks, and enters the count.
+     A section drawn as separate lines, with no closed outline, is taken as the region those lines
+     enclose round the click (lines of other pens, such as the ground line or dimensions, are ignored);
+     so is one sitting inside a frame drawn round a group of sections. Hold the mouse still to see it.
    - **Pick run** — click a drawn line. The tool follows the joined lines of the same pen and stops
-     at a branch: drains, kerbs, pipes, hoarding.
+     at a branch: drains, kerbs, pipes, hoarding. A wall drawn as its outline is taken along its
+     centre line (the working shows both sides and the width).
+   - **Markups** — measured lines and areas someone else drew on the PDF (Bluebeam, Acrobat), clouds
+     and stamps stay on screen but are never picked or measured: the sheet status counts them, with
+     their own text (`38.50 m`) on hover, so their take-off does not slip into yours.
    - **Trace area / Trace length** — click the corners, snapping to the drawing's own corners. This
      is the fallback for scanned sheets and for outlines the drawing does not close.
    - **Count** — click each one, or count a tag written on the sheet (`PC2`, `MH*`).
@@ -77,6 +85,15 @@ depth taken from the levels at each end. The **Drains & walls** tab holds the se
   They are rebuilt whenever the run or its type changes, so change dimensions in the tab, not in the list.
 - Backfill and disposal follow from the excavation rows as before. For a retaining wall the structure below ground
   is the base, blinding and the stem up to front ground, so the soil back over the toe and heel counts as backfill.
+- **From long section** (on a run) reads the stretches off a long-section table: click one number in the top row, one
+  in the bottom row and one in the chainage row. Every column becomes a stretch end; the rows' own titles are shown,
+  the horizontal scale is checked against the chainages, a chainage written out of place is flagged and corrected
+  from where it stands, a missing level is interpolated, and From/To limit the chainages taken. When the run was
+  measured on plan and the chainages add up to more than 0.5% less or more (the chainage runs along the road beside
+  the wall, say), the stretches are fitted to the plan length with their levels unchanged; untick to keep the
+  chainage lengths. The run card says which page and chainages the stretches came from and any notes to check.
+- A cantilever wall's bottom row can be the **toe** (underside of base) instead of the top of base: then
+  H = top of wall − toe − base thickness. The long-section reader ticks this when the row is titled TOE.
 - Rebar is an allowance in kg/m³ per element until there is a bar bending schedule; the tool does not produce a BBS.
 
 ## Pricing: from take-off to quotation
@@ -141,9 +158,11 @@ Quantities are bank volumes; no bulking is applied unless the QS types a factor.
   tag count do not.
 - **Several scales on one sheet**: the scale applies to the whole page view. Set the scale for the
   view being measured; a scale change offers to re-measure the rows already taken on that sheet.
-- **Pick shape needs a closed outline** in one pen. Where a plan is drawn as loose lines, trace it.
-- **Levels for drains** are read from text (`CL 103.300`, `IL 102.100`, `TW 104.500`). Levels drawn as graphics, or
-  only in a separate long-section table, must be typed.
+- **Pick shape needs the shape closed in one pen**, as one outline or as separate lines that meet. Lines that stop
+  short by more than about 0.35 pt, or a section whose walls and slab are drawn in different pens, are not closed:
+  trace them. A section drawn as two touching rectangles (wall and slab) comes in one rectangle at a time.
+- **Levels for drains** are read from text (`CL 103.300`, `IL 102.100`, `TW 104.500`), or from a long-section table
+  with From long section. Levels drawn as graphics must be typed.
 - **Found on sheet** groups outlines by pen and shape. Hatching, title blocks and frames can appear
   too (tick the box to see everything; untick to keep to marked items and noted lines). A line type
   is one pen: if two drain sizes share a pen, take them with Pick run instead.
@@ -170,3 +189,7 @@ takes it off and checks the hand figures, `test/sections.test.mjs` checks each s
 `sample_takeoff.pdf`, a synthetic A1 foundation and external works plan with known quantities
 (pile caps batched in one path, rotated, and as a block; an L-shaped basement; a branching drain; a
 detail view at a second scale), against the open-cut hand figures above, the found-on-sheet scan (every cap group, manholes, both drain runs and a cap removed from the plan being flagged), and (`test/pricing.test.mjs`) against pasted quotation sheets, depth bands, rate matching and the worked-out backfill and disposal.
+Synthetic sheets written in the tests cover the rest: walls drawn as outlines read as strips (`test/linework.test.mjs`),
+a long-section table with a chainage written out of place, a step, a missing level and a toe row
+(`test/longsection.test.mjs`), an H-shaped wall section drawn as separate lines crossed by a ground line and a
+dimension (`test/region.test.mjs`), and measurement markups laid over a wall (`test/markups.test.mjs`).

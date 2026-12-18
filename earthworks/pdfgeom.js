@@ -7,13 +7,51 @@
  */
 export async function pageTextItems(page, geom) {
   const tc = await page.getTextContent();
-  const items = tc.items.filter(i => typeof i.str === "string").map(i => { const [a, b, , , e, f] = i.transform; return { str: i.str, x: e, y: f, width: i.width, height: i.height, size: Math.hypot(a, b), angle: Math.atan2(b, a) * 180 / Math.PI }; });
+  const items = joinFragments(tc.items.filter(i => typeof i.str === "string").map(i => { const [a, b, , , e, f] = i.transform; return { str: i.str, x: e, y: f, width: i.width, height: i.height, size: Math.hypot(a, b), angle: Math.atan2(b, a) * 180 / Math.PI }; }));
   let annots = []; try { annots = await page.getAnnotations(); } catch (e) { annots = []; }
   if (annots.some(isShxAnnotation)) {
     const r = shxTextItems(annots, geom); items.push(...r.items);
     if (geom) { geom.rawMarkers = geom.rawMarkers || geom.markers; geom.markers = r.markers; geom.crosses = r.crosses; }
   }
   return items;
+}
+
+/**
+ * Some plot drivers (MicroStation among them) write a number glyph by glyph: '23.415' up a long-section table comes out as
+ * '1', '6', '.', '037', each its own item. Items on one baseline (same angle, same line across it) whose ends touch or
+ * overlap are joined into one, in reading order. Only short pieces (three characters or fewer each) join: whole labels that
+ * happen to touch ('13.05' against '13.06' on a survey) stay apart, and separate words keep the gap of a space between them.
+ */
+export function joinFragments(items) {
+  const out = [], groups = new Map();                                  // [original index, item]: the result keeps the PDF's reading order
+  items.forEach((it, i) => { if (!(it.str && it.str.trim())) { out.push([i, it]); return; } const a = Math.round((it.angle || 0) * 2) / 2; (groups.get(a) || groups.set(a, []).get(a)).push([i, it]); });
+  for (const [ang, g] of groups) {
+    const r = ang * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
+    const P = g.map(([i, it]) => ({ i, it, s: it.x * ux + it.y * uy, t: -it.x * uy + it.y * ux, w: Math.max(0, it.width || 0), z: it.size || 1 })).sort((a, b) => a.t - b.t || a.s - b.s);
+    const lines = []; for (const q of P) { const L = lines[lines.length - 1]; if (L && Math.abs(q.t - L.t) <= 0.3 * Math.min(q.z, L.z)) L.q.push(q); else lines.push({ t: q.t, z: q.z, q: [q] }); }
+    for (const L of lines) {
+      L.q.sort((a, b) => a.s - b.s); let cur = null;
+      const flush = () => { if (!cur) return; out.push([cur.i, cur.n === 1 ? cur.first.it : { ...cur.first.it, str: cur.str, width: cur.end - cur.first.s, size: cur.size, joined: cur.n }]); cur = null; };
+      for (const q of L.q) {
+        const gap = cur ? q.s - cur.end : Infinity, z = cur ? Math.min(cur.size, q.z) : q.z;
+        if (cur && gap <= 0.12 * z && gap >= -0.6 * z && cur.last <= 3 && q.it.str.trim().length <= 3) { cur.str += q.it.str; cur.end = Math.max(cur.end, q.s + q.w); cur.n++; cur.i = Math.min(cur.i, q.i); cur.last = q.it.str.trim().length; if (/\d/.test(q.it.str)) cur.size = Math.min(cur.size, q.z); continue; }
+        flush(); cur = { first: q, i: q.i, str: q.it.str, end: q.s + q.w, n: 1, size: q.z, last: q.it.str.trim().length };
+      }
+      flush();
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]).map(e => e[1]);
+}
+
+/**
+ * The markups on a page: PDF annotations a person added on top of the drawing (Bluebeam or Acrobat measurements,
+ * clouds, notes, stamps), not links, form fields, pop-ups or AutoCAD's SHX text comments.
+ * Returns [{type, text, rect:[x0,y0,x1,y1]}]; text is the markup's own contents (a measurement such as '38.50 m').
+ */
+export async function pageMarkups(page) {
+  let annots = []; try { annots = await page.getAnnotations(); } catch (e) { return []; }
+  return annots.filter(a => a && !/^(Link|Popup|Widget)$/.test(a.subtype || "") && !isShxAnnotation(a))
+    .map(a => { const r = (a.rect || [0, 0, 0, 0]).map(Number); return { type: a.subtype || "", text: String(a.contentsObj?.str ?? a.contents ?? "").replace(/\s+/g, " ").trim(), rect: [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])] }; });
 }
 
 // ---------------- AutoCAD SHX text ----------------
@@ -109,7 +147,10 @@ export function shxTextItems(annots, geom) {
  */
 export async function pageGeometry(page, OPS, opts = {}) {
   const maxSize = opts.maxSize ?? 8, minSize = opts.minSize ?? 0.5, CURVE_STEPS = opts.curveSteps ?? 8;
-  const ops = await page.getOperatorList(); let ctm = [1, 0, 0, 1, 0, 0]; const stack = []; const markers = [], lines = [], paths = [], pens = {};
+  // Markups (PDF annotations: someone's measured lines and areas, review clouds, stamps) are not the drawing: their
+  // appearances are left out unless opts.markups, so a pick never lands on another party's take-off. 0 is pdf.js's
+  // AnnotationMode.DISABLE. They still show on the rendered page; see pageMarkups.
+  const ops = await page.getOperatorList(opts.markups ? {} : { annotationMode: 0 }); let ctm = [1, 0, 0, 1, 0, 0]; const stack = []; const markers = [], lines = [], paths = [], pens = {};
   let rgb = "#000000", width = 1, dashed = false; const penStack = [];
   const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
   const ap = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]];

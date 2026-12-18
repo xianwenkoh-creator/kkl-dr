@@ -29,6 +29,77 @@ export function shapeAt(index, x, y, opts = {}) {
   for (const pi of index.near(x, y, 0.01)) { const p = index.paths[pi]; if (!p.closed || p.pts.length < 3 || p.area < minArea || p.area > maxArea) continue; if (opts.pen && p.pen.key !== opts.pen) continue; const b = p.bbox; if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) continue; if (inRing(x, y, p.pts) && (best < 0 || p.area < index.paths[best].area)) best = pi; }
   return best;
 }
+/**
+ * The region round a point that the drawing's separate lines enclose: a section drawn as loose lines, not one closed
+ * outline. The pen is the one that most of 16 rays from the point meet first (a solid pen); that pen's lines are split
+ * where they cross or touch, ends closer than tol are joined, and the face holding the point is walked round, keeping
+ * it on the left. Lines of other pens (ground lines, dimensions, hatching) are ignored. The search grows through opts.R
+ * until the face lies inside it, so no line that could cut it is missed. Returns {pts, area, pen, lines} or null when
+ * the point is not enclosed. opts: {R: [150, 400, 800], tol: 0.35, maxArea, maxSegs: 40000}.
+ */
+export function regionAt(index, x, y, opts = {}) {
+  const Rs = opts.R ?? [150, 400, 800], tol = opts.tol ?? 0.35, maxArea = opts.maxArea ?? Infinity, maxSegs = opts.maxSegs ?? 40000;
+  const segsOf = p => { const n = p.pts.length, out = []; for (let i = 0; i < n - 1 + (p.closed ? 1 : 0); i++) { const a = p.pts[i], b = p.pts[(i + 1) % n]; if (a[0] !== b[0] || a[1] !== b[1]) out.push([a, b]); } return out; };
+  for (const R of Rs) {
+    const near = [...index.near(x, y, R)].map(pi => index.paths[pi]).filter(p => p.painted !== "fill" && p.pts.length > 1);
+    // which pen encloses the point: the first line met by rays in 16 directions
+    const votes = new Map();
+    for (let k = 0; k < 16; k++) { const dx = Math.cos(k * Math.PI / 8), dy = Math.sin(k * Math.PI / 8); let best = null;
+      for (const p of near) for (const [a, b] of segsOf(p)) { const ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
+        const t = ((a[0] - x) * ey - (a[1] - y) * ex) / den, u = ((a[0] - x) * dy - (a[1] - y) * dx) / den; if (t > 0 && t <= R && u >= 0 && u <= 1 && (!best || t < best.t)) best = { t, p }; }
+      if (best && !best.p.pen.dashed) votes.set(best.p.pen.key, (votes.get(best.p.pen.key) || 0) + 1); }
+    if (!votes.size) continue;
+    // that pen's lines, clipped to the search window (a face is only taken when it lies inside the window)
+    const pen = [...votes].sort((a, b) => b[1] - a[1])[0][0], segs = [], w0 = x - R - 2 * tol, w1 = x + R + 2 * tol, h0 = y - R - 2 * tol, h1 = y + R + 2 * tol;
+    const clip = (a, b) => { let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
+      for (const [pp, q] of [[-dx, a[0] - w0], [dx, w1 - a[0]], [-dy, a[1] - h0], [dy, h1 - a[1]]]) { if (pp === 0) { if (q < 0) return null; continue; } const r = q / pp; if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } }
+      return t0 === 0 && t1 === 1 ? [a, b] : [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]]; };
+    for (const p of near) if (p.pen.key === pen) for (const [a, b] of segsOf(p)) { const c = clip(a, b); if (c) segs.push(c); }
+    if (segs.length > maxSegs) return null;
+    // split where lines cross, or where an end lies on another line (T-junctions, overlaps). Candidate pairs share a grid
+    // cell: each line is sampled every half cell and put in the 3 x 3 cells round each sample, so lines that meet share one.
+    const C = Math.max(4, R / 25), cells = new Map(), cuts = segs.map(() => [0, 1]), seen = new Set(), N = segs.length;
+    segs.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / (C / 2))), mine = new Set();
+      for (let k = 0; k <= n; k++) { const cx = Math.floor((a[0] + (b[0] - a[0]) * k / n) / C), cy = Math.floor((a[1] + (b[1] - a[1]) * k / n) / C);
+        for (let ii = cx - 1; ii <= cx + 1; ii++) for (let jj = cy - 1; jj <= cy + 1; jj++) { const key = ii + "," + jj; if (mine.has(key)) continue; mine.add(key); (cells.get(key) || cells.set(key, []).get(key)).push(i); } } });
+    const onSeg = (p, a, b, L) => { const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (L * L); if (t < -tol / L || t > 1 + tol / L) return null; const qx = a[0] + t * (b[0] - a[0]), qy = a[1] + t * (b[1] - a[1]); return Math.hypot(p[0] - qx, p[1] - qy) <= tol ? Math.max(0, Math.min(1, t)) : null; };
+    for (const list of cells.values()) for (let m = 0; m < list.length; m++) { const i = list[m];
+      for (let q = m + 1; q < list.length; q++) { const j = list[q], lo = Math.min(i, j), hi = Math.max(i, j), pk = lo * N + hi; if (seen.has(pk)) continue; seen.add(pk);
+        const [a, b] = segs[lo], [c, d] = segs[hi], rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], den = rx * sy - ry * sx, Li = Math.hypot(rx, ry), Lj = Math.hypot(sx, sy);
+        if (Math.abs(den) > 1e-9 * Li * Lj) { const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+          if (t >= -tol / Li && t <= 1 + tol / Li && u >= -tol / Lj && u <= 1 + tol / Lj) { cuts[lo].push(Math.max(0, Math.min(1, t))); cuts[hi].push(Math.max(0, Math.min(1, u))); } }
+        for (const p of [c, d]) { const t = onSeg(p, a, b, Li); if (t != null) cuts[lo].push(t); }
+        for (const p of [a, b]) { const t = onSeg(p, c, d, Lj); if (t != null) cuts[hi].push(t); } } }
+    // the graph: points joined within tol, edges between consecutive cuts
+    const nodes = [], ng = new Map(), adj = [], edges = new Set();
+    const nodeAt = (px, py) => { const i0 = Math.floor(px / tol), j0 = Math.floor(py / tol); for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (const k of ng.get(i + "," + j) || []) if (Math.hypot(nodes[k][0] - px, nodes[k][1] - py) <= tol) return k;
+      const k = nodes.length; nodes.push([px, py]); adj.push([]); const key = i0 + "," + j0; (ng.get(key) || ng.set(key, []).get(key)).push(k); return k; };
+    segs.forEach(([a, b], i) => { const ts = [...new Set(cuts[i])].sort((p, q) => p - q); let prev = -1;
+      for (const t of ts) { const k = nodeAt(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])); if (prev >= 0 && prev !== k) { const e = prev < k ? prev + "-" + k : k + "-" + prev; if (!edges.has(e)) { edges.add(e); adj[prev].push(k); adj[k].push(prev); } } prev = k; } });
+    // the nearest edge to the right of the point, taken upwards (the point on its left), then round the face
+    let start = null; for (const e of edges) { const [u, v] = e.split("-").map(Number), A = nodes[u], B = nodes[v]; if ((A[1] > y) === (B[1] > y)) continue; const cx = A[0] + (y - A[1]) * (B[0] - A[0]) / (B[1] - A[1]); if (cx > x && (!start || cx < start.cx)) start = { cx, u: A[1] < B[1] ? u : v, v: A[1] < B[1] ? v : u }; }
+    if (!start) continue;
+    const ang = (a, b) => Math.atan2(nodes[b][1] - nodes[a][1], nodes[b][0] - nodes[a][0]); let u = start.u, v = start.v; const ring = [u], cap = 4 * edges.size + 8;
+    for (let n = 0; n < cap; n++) { ring.push(v); const back = ang(v, u); let best = -1, bd = Infinity;
+      for (const w of adj[v]) { let d = back - ang(v, w); while (d <= 1e-12) d += 2 * Math.PI; if (w === u) d = 2 * Math.PI + 1; if (d < bd) { bd = d; best = w; } }
+      u = v; v = best; if (u === start.u && v === start.v) break; }
+    if (ring.length < 4 || ring[ring.length - 1] !== start.u) continue;
+    // tidy: drop spikes (lines that end inside the face) and points in the middle of straight runs
+    let pts = ring.slice(0, -1).map(k => nodes[k]);
+    for (let changed = true; changed && pts.length > 2;) { changed = false;
+      for (let i = 0; i < pts.length && pts.length > 2; i++) { const n = pts.length, p = pts[(i + n - 1) % n], q = pts[i], r = pts[(i + 1) % n];
+        const ux = q[0] - p[0], uy = q[1] - p[1], vx = r[0] - q[0], vy = r[1] - q[1];
+        if ((!ux && !uy) || Math.abs(ux * vy - uy * vx) <= 1e-7 * Math.hypot(ux, uy) * Math.hypot(vx, vy)) { pts.splice(i, 1); changed = true; i--; } } }   // a repeat, straight on, or doubling back
+    if (pts.length < 3) continue;
+    let sa = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; sa += p[0] * q[1] - q[0] * p[1]; } sa /= 2;
+    if (!(sa > 0) || !inRing(x, y, pts)) continue;   // the point is outside every face these lines close
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    if (Math.min(...xs) < x - R + tol || Math.max(...xs) > x + R - tol || Math.min(...ys) < y - R + tol || Math.max(...ys) > y + R - tol) continue;   // may reach lines not searched: look wider
+    if (sa > maxArea) return null;
+    return { pts: pts.map(p => [p[0], p[1]]), area: sa, pen, lines: segs.length };
+  }
+  return null;
+}
 /** Nearest path to the point within tol (for picking a drawn line). Returns path index or -1. */
 export function pathNear(index, x, y, tol = 6, opts = {}) {
   let best = -1, bd = tol;
@@ -39,11 +110,15 @@ export function pathNear(index, x, y, tol = 6, opts = {}) {
  * A run: starting from one drawn line, follow lines of the same pen that join end to end (within joinTol) while the
  * junction is unambiguous (exactly one continuation). CAD drains and kerbs are drawn as many short segments; this
  * returns them as one polyline. Filled strips count as lines (their centre line) and a dashed line is followed across
- * its gaps (see lineWork). Returns {paths:[indices], pts:[[x,y]], length, gaps}.
+ * its gaps (see lineWork); a long thin closed outline (a wall drawn as its outline) counts by its centre line (see stripOf).
+ * Returns {paths:[indices], pieces, pts:[[x,y]], length, gaps, outlines: how many outlines read as strips, strip: {L, W, sides, ends} when
+ * the run is one such outline}.
  */
 export function runFrom(index, start, joinTol = 1.5) {
-  const P = index.paths, s = P[start]; if (!s) return { paths: [], pts: [], length: 0, gaps: 0 };
-  const lw = lineWork(index), k0 = lw.byPath.get(start); if (k0 == null) return { paths: [start], pts: s.pts.slice(), length: s.length ?? polylineLength(s.pts, s.closed), gaps: 0 };
+  const P = index.paths, s = P[start]; if (!s) return { paths: [], pieces: 0, pts: [], length: 0, gaps: 0, outlines: 0 };
+  const lw = lineWork(index), k0 = lw.byPath.get(start);
+  if (k0 == null) { const st = s.closed ? stripOf(s.pts) : null; // a closed outline too wide for the line work: still a strip when it is long and thin
+    return st ? { paths: [start], pieces: 1, pts: st.line, length: st.L, gaps: 0, outlines: 1, strip: { L: st.L, W: st.W, sides: st.sides, ends: st.ends } } : { paths: [start], pieces: 1, pts: s.pts.slice(), length: s.length ?? polylineLength(s.pts, s.closed), gaps: 0, outlines: 0 }; }
   const Q = lw.pieces, pen = Q[k0].pen.key, gapMax = Math.max(joinTol, lw.pens.get(pen)?.gapMax ?? joinTol), used = new Set([k0]); let pts = Q[k0].pts.slice(), length = Q[k0].length, gaps = 0;
   const extend = atEnd => {
     for (;;) {
@@ -60,7 +135,8 @@ export function runFrom(index, start, joinTol = 1.5) {
     }
   };
   extend(true); extend(false);
-  return { paths: [...used].flatMap(k => Q[k].paths), pts, length, gaps };
+  const ol = [...used].filter(k => Q[k].outline), one = used.size === 1 && ol.length === 1 ? Q[ol[0]] : null;
+  return { paths: [...used].flatMap(k => Q[k].paths), pieces: used.size, pts, length, gaps, outlines: ol.length, strip: one ? { L: one.length, W: one.width, sides: one.outline.sides, ends: one.outline.ends } : null };
 }
 // ---------- line work as drawn: CAD prints a thick polyline as a filled strip, and a dashed line as separate dashes ----------
 const vkey = p => Math.round(p[0] * 50) + "," + Math.round(p[1] * 50);
@@ -79,11 +155,12 @@ function dirOut(pts, end) { const n = pts.length, tip = end ? pts[n - 1] : pts[0
 /**
  * Line work rebuilt from how CAD prints it. A thick polyline comes out as a filled strip (a thin filled outline, or filled
  * triangles two per segment) and a dashed line as separate dashes, so a pen's length is not the sum of its paths' lengths.
- * Every open line, thin filled outline and strip of filled triangles becomes a piece with a centre line; the pieces of a pen
+ * Every open line, thin filled outline, thin outline drawn with a pen (stripOf) and strip of filled triangles becomes a piece
+ * with a centre line; the pieces of a pen
  * are joined across the gaps between dashes (ends in line with each other, no further apart than the gap the pen keeps
  * repeating); legend samples (straight samples of the same length for three or more pens, set out in a column) are kept
  * apart. Cached on the index. opts: {maxW: widest strip taken as a line, pt (6)}.
- * Returns { pieces: [{pen, pts, length, width, paths, kind: "line"|"strip"}], byPath: Map(path -> piece),
+ * Returns { pieces: [{pen, pts, length, width, paths, kind: "line"|"strip", outline?: {sides, ends} for a pen-drawn outline}], byPath: Map(path -> piece),
  *   chains: [{pen, pieces, length, gaps, legend}], pens: Map(pen key -> {pen, length, drawn, gaps, legend, pieces, chains, gapMax, paths, legendPaths, lines}) }.
  *   length = drawn + gaps, legend samples left out; lines are the pieces' centre lines.
  */
@@ -112,24 +189,36 @@ export function lineWork(index, opts = {}) {
     const pts = [cap(order[0], via[0]), ...via.map((e, i) => mid(order[i], e)), cap(last, back)], L = polylineLength(pts), W = L > 0 ? area / L : Infinity;
     if (W <= maxW && L >= 2 * W) add(pen, pts, W, paths, "strip");
   }
-  // other thin filled outlines: one per dash, or a thick polyline's outline (length from area and perimeter: L + W = P / 2, L W = A)
-  P.forEach((p, pi) => { if (!filled(p) || p.pts.length < 4) return;
+  // other thin filled outlines: one per dash, or a thick polyline's outline (length from area and perimeter: L + W = P / 2, L W = A),
+  // read along its middle when it has kinks (see stripOf)
+  P.forEach((p, pi) => { if (!filled(p) || p.pts.length < 4) return; const s = p.pts.length > 4 ? stripOf(p.pts, { maxW, ratio: 3 }) : null; if (s) { add(p.pen, s.line, s.W, [pi], "strip", s.L); return; }
     const half = polylineLength(p.pts, true) / 2, disc = half * half - 4 * p.area; if (disc <= 0) return; const W = (half - Math.sqrt(disc)) / 2, L = p.area / W;
     let ax; if (W <= maxW && L >= 3 * W && (ax = axisOf(p.pts))) add(p.pen, [ax.a, ax.b], W, [pi], "strip", p.pts.length === 4 ? ax.L : L); });
+  // thin outlines drawn with a pen (a wall or kerb drawn as its outline) count by their centre line; an outline drawn twice over,
+  // once; shorter than 10 pt they are mostly letters drawn as outlines and are left out
+  const outlines = new Map();
+  P.forEach((p, pi) => { if (!p.closed || filled(p) || p.pts.length < 4 || byPath.has(pi)) return;
+    const key = p.pen.key + "|" + p.pts.length + "|" + [p.bbox.x0, p.bbox.y0, p.bbox.x1, p.bbox.y1].map(x => Math.round(x * 10)).join(","), k = outlines.get(key);
+    if (k != null) { pieces[k].paths.push(pi); byPath.set(pi, k); return; }
+    const s = stripOf(p.pts, { maxW, minL: 10 }); if (!s || s.L < 10) return; outlines.set(key, pieces.length); add(p.pen, s.line, s.W, [pi], "strip", s.L); pieces[pieces.length - 1].outline = { sides: s.sides, ends: s.ends }; });
   // dashes: join each end to the end of another piece of the same pen in line with it, across the gap that pen keeps repeating
   const penId = new Map(), ends = []; pieces.forEach((q, k) => { if (q.pts.length < 2) return; let id = penId.get(q.pen.key); if (id == null) penId.set(q.pen.key, id = penId.size);
     const a = q.pts[0], b = q.pts[q.pts.length - 1], oa = dirOut(q.pts, 0), ob = dirOut(q.pts, 1); ends.push({ k, id, x: a[0], y: a[1], ox: oa[0], oy: oa[1] }, { k, id, x: b[0], y: b[1], ox: ob[0], oy: ob[1] }); });
-  const C = 10, grids = [...penId.keys()].map(() => new Map()), cellOf = (x, y) => Math.floor(x / C) * 1e6 + Math.floor(y / C);
-  ends.forEach((E, j) => { const g = grids[E.id], c = cellOf(E.x, E.y), l = g.get(c); if (l) l.push(j); else g.set(c, [j]); });
+  // ends of each pen in two grids: fine cells for the many ends that touch another, coarse ones for the search out to C
+  const C = 10, levels = [{ c: 0.5, R: 3 }, { c: 2, R: Math.ceil(C / 2) }].map(L => ({ ...L, grids: [...penId.keys()].map(() => new Map()) }));
+  for (const L of levels) ends.forEach((E, j) => { const g = L.grids[E.id], k = Math.floor(E.x / L.c) * 1e6 + Math.floor(E.y / L.c), l = g.get(k); if (l) l.push(j); else g.set(k, [j]); });
   // in line: F lies ahead of E within ~25 degrees and points back at it (and the same seen from F); touching ends always are
   const inLine = (E, F, g) => g <= 0.3 || ((F.x - E.x) * E.ox + (F.y - E.y) * E.oy >= 0.9 * g && F.ox * E.ox + F.oy * E.oy <= -0.8 && (E.x - F.x) * F.ox + (E.y - F.y) * F.oy >= 0.9 * g);
-  // each end's nearest end in line with it; two ends that are each other's nearest, no further apart than the pen's gap, join
+  // each end's nearest end in line with it, within C, searched ring by ring out from its own cell (dense hatching stays cheap);
+  // two ends that are each other's nearest, no further apart than the pen's gap, join
   const near = new Int32Array(ends.length).fill(-1), nearest = new Float64Array(ends.length).fill(Infinity);
-  ends.forEach((E, j) => { const g = grids[E.id], cx = Math.floor(E.x / C), cy = Math.floor(E.y / C);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = g.get((cx + a) * 1e6 + cy + b); if (!l) continue;
-      for (const i of l) { if (i <= j) continue; const F = ends[i]; if (F.k === E.k) continue; const dx = F.x - E.x, dy = F.y - E.y, d2 = dx * dx + dy * dy; if (d2 > C * C) continue;
-        const gap = Math.sqrt(d2); if ((gap >= nearest[j] && gap >= nearest[i]) || !inLine(E, F, gap)) continue;
-        if (gap < nearest[j]) { nearest[j] = gap; near[j] = i; } if (gap < nearest[i]) { nearest[i] = gap; near[i] = j; } } } });
+  ends.forEach((E, j) => { let best = Infinity, bi = -1;
+    for (const { c, R, grids } of levels) { const g = grids[E.id], cx = Math.floor(E.x / c), cy = Math.floor(E.y / c); // ring r holds nothing nearer than (r - 1) c
+      for (let r = 0; r <= R && best > (r - 1) * c; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const l = g.get((cx + a) * 1e6 + cy + b); if (!l) continue;
+        for (const i of l) { if (i === j) continue; const F = ends[i]; if (F.k === E.k) continue; const dx = F.x - E.x, dy = F.y - E.y, d2 = dx * dx + dy * dy; if (d2 > C * C) continue;
+          const gap = Math.sqrt(d2); if (gap > best || (gap === best && i > bi) || !inLine(E, F, gap)) continue; best = gap; bi = i; } }
+      if (best <= R * c) break; } // the fine rings take in every end within R c: the nearest is found
+    nearest[j] = best; near[j] = bi; });
   const pens = new Map(), penOf = key => { let e = pens.get(key); if (!e) pens.set(key, e = { gaps: [], gapMax: 1.5 }); return e; };
   ends.forEach((E, j) => { if (nearest[j] < Infinity) penOf(pieces[E.k].pen.key).gaps.push(nearest[j]); });
   for (const e of pens.values()) { e.gaps.sort((a, b) => a - b); e.gapMax = Math.max(1.5, Math.min(10, 1.6 * (e.gaps[Math.floor(e.gaps.length / 2)] || 0))); e.gaps = null; }
@@ -178,6 +267,44 @@ export function orientedSize(pts) {
     for (const p of pts) { const u = p[0] * ux + p[1] * uy, v = -p[0] * uy + p[1] * ux; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
     const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, L: Math.max(u1 - u0, v1 - v0), W: Math.min(u1 - u0, v1 - v0) }; }
   return best ? { L: best.L, W: best.W } : { L: 0, W: 0 };
+}
+/**
+ * A thin closed outline read as a strip: a wall, kerb or drain drawn as its outline, kinks and all. The ends are where the
+ * outline turns back on itself: one to three short edges (so a skewed or notched end still counts) with the sides either
+ * side of them running opposite ways. The sides are the two chains between the ends. L is the centre-line length, the
+ * mean of the two sides (exact for a strip of even width with mitred corners, measured to the middle of each end); W is
+ * area / L; line is the centre line (the sides averaged point for point, from the middle of one end to the other).
+ * opts: {maxW (Infinity), ratio (4): L at least ratio x W, minL: skip outlines clearly shorter}. Null when the outline is not a strip.
+ * Returns {L, W, A, P, sides: [s1, s2], ends: [e1, e2], line}.
+ */
+export function stripOf(pts, opts = {}) {
+  const v = []; for (const p of pts) if (!v.length || dist(p, v[v.length - 1]) > 1e-6) v.push(p);
+  while (v.length > 1 && dist(v[0], v[v.length - 1]) <= 1e-6) v.pop();
+  const n = v.length; if (n < 4) return null;
+  const A = ringArea(v), P = polylineLength(v, true), half = P / 2, disc = half * half - 4 * A; if (!(A > 0) || disc <= 0) return null;
+  const W0 = (half - Math.sqrt(disc)) / 2; if (W0 > (opts.maxW ?? Infinity) || A / W0 < (opts.ratio ?? 4) * W0 || A / W0 < 0.9 * (opts.minL ?? 0)) return null;
+  const at = i => v[((i % n) + n) % n], len = i => dist(at(i), at(i + 1));
+  const away = (k, step) => { const o = at(k); let j = k; for (let g = 0; g < n - 1; g++) { j += step; if (dist(at(j), o) >= W0 / 2) break; } const q = at(j), d = dist(q, o) || 1; return [(o[0] - q[0]) / d, (o[1] - q[1]) / d]; };
+  // candidate ends: edges i .. i+m-1 (m = 1 to 3), together no longer than 4 W, the outline arriving and leaving opposite ways
+  const cand = [];
+  for (let i = 0; i < n; i++) { let l = 0; for (let m = 1; m <= 3 && m <= n - 3; m++) { l += len(i + m - 1); if (l > 4 * W0) break;
+    const a = away(i, -1), b = away(i + m, 1); if (a[0] * b[0] + a[1] * b[1] >= 0.7) { cand.push({ i, m, l }); break; } } } // a: arriving direction; b: pointing back from the departure
+  if (cand.length < 2 || cand.length > 40) return null;
+  const steps = (s, e) => (((e - s) % n) + n) % n, chain = (s, e) => { const out = [at(s)]; for (let k = s; steps(k, e) > 0; k++) out.push(at(k + 1)); return out; };
+  const resample = (c, m) => { const cum = [0]; for (let k = 1; k < c.length; k++) cum.push(cum[k - 1] + dist(c[k - 1], c[k])); const T = cum[cum.length - 1], out = []; let s = 0;
+    for (let q = 0; q <= m; q++) { const t = T * q / m; while (s < c.length - 2 && cum[s + 1] < t) s++; const d = cum[s + 1] - cum[s], f = d > 0 ? Math.min(1, Math.max(0, (t - cum[s]) / d)) : 0; out.push([c[s][0] + (c[s + 1][0] - c[s][0]) * f, c[s][1] + (c[s + 1][1] - c[s][1]) * f]); }
+    return out; };
+  // the pair of ends whose sides run alongside each other, W apart, best
+  let best = null;
+  for (let x = 0; x < cand.length; x++) for (let y = x + 1; y < cand.length; y++) { const a = cand[x], b = cand[y];
+    const e1 = steps(a.i + a.m, b.i), e2 = steps(b.i + b.m, a.i); if (e1 < 1 || e2 < 1 || a.m + b.m + e1 + e2 !== n) continue;
+    const s1 = chain(a.i + a.m, b.i), s2 = chain(b.i + b.m, a.i).reverse(), r1 = resample(s1, 64), r2 = resample(s2, 64); let err = 0;
+    for (let q = 1; q < 64; q++) err += Math.abs(dist(r1[q], r2[q]) - W0); err /= 63;
+    if (!best || err < best.err) best = { err, a, b, s1, s2 }; }
+  if (!best || best.err > W0) return null;
+  const { a, b, s1, s2 } = best, l1 = polylineLength(s1), l2 = polylineLength(s2), L = (l1 + l2) / 2, m = Math.min(4000, Math.max(32, 2 * n));
+  const r1 = resample(s1, m), r2 = resample(s2, m), line = r1.map((q, k) => [(q[0] + r2[k][0]) / 2, (q[1] + r2[k][1]) / 2]);
+  return { L, W: A / L, A, P, sides: [l1, l2], ends: [a.l, b.l], line };
 }
 
 // ---------------- dims rows: the QS's timesing x dimension x squaring ----------------
@@ -327,6 +454,72 @@ export function scheduleRows(items) {
     if (sz || (nos != null && row.length >= 2)) out.push({ tag: tg.tag, item: t.i, size: sz ? sz.dims : null, nos, cells: row.map(o => o.s) });
   }
   return out;
+}
+/** A level as written in a table cell: '21.375', '+21.375', 'RL 21.375', '21.375m'. Null for anything else. */
+export function levelNum(str) { const m = /^(?:RL\.?\s*)?\+?(-?\d+(?:\.\d+)?)\s*m?$/i.exec(String(str ?? "").trim()); return m ? +m[1] : null; }
+/** A chainage as written: '35.250', 'CH 35.250', '0+035.250' (km + m). Null for anything else. */
+export function chainageNum(str) { const s = String(str ?? "").trim().replace(/^CH\.?\s*/i, ""); let m = /^(\d+)\+(\d+(?:\.\d+)?)$/.exec(s); if (m) return +m[1] * 1000 + +m[2]; m = /^\d+(?:\.\d+)?$/.exec(s); return m ? +s : null; }
+/**
+ * Stretches lengthened or shortened in proportion so that they add up to target (m), levels unchanged: for a long section
+ * whose chainage runs along another line (a road's centre line beside the wall, a drain's setting-out line) while the
+ * run's own length was measured on plan. Lengths to 3 decimals; the last stretch takes the rounding.
+ */
+export function fitStretches(stretches, target) {
+  const tot = stretches.reduce((a, x) => a + (+x.len || 0), 0); if (!(tot > 0) || !(target > 0)) return stretches.map(x => ({ ...x }));
+  const f = target / tot; let run = 0;
+  return stretches.map((x, i) => { const len = i === stretches.length - 1 ? +(target - run).toFixed(3) : +((+x.len || 0) * f).toFixed(3); run += len; return { ...x, len }; });
+}
+/**
+ * A long section's table read into the stretches of a run. The table's rows run across the sheet and each column is one
+ * chainage. picks: {top, bot, ch}: one number the QS clicked in each wanted row (text items). Every number in those rows
+ * is read and set under the chainage column it stands over. The chainages are checked against the horizontal scale of the
+ * section (where each column stands): one more than 1.5 text heights out of its place is a slip of the pen, taken from its
+ * place and reported; two columns side by side at one chainage are a step. Columns with only one of the two levels get the other by straight-line
+ * interpolation (reported); columns with neither are left out. The run goes from the first to the last column holding both
+ * levels, or opts.from to opts.to (chainages). Returns {columns: [{ch, x, top, bot, written?}], stretches: [{note, len,
+ * top1, bot1, top2, bot2, h1, h2}], length, from, to, mPerPt (horizontal), labels: {top, bot, ch} (the rows' own words),
+ * notes: [], problems: [], rows: {top, bot, ch}: the text items read}.
+ */
+export function readLongSection(items, picks, opts = {}) {
+  const notes = [], problems = [], f3 = v => (Math.round(v * 1000) / 1000).toFixed(3);
+  const angOf = it => ((Math.round(it.angle || 0) % 360) + 360) % 360, near = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) <= 1;
+  const rowOf = (p, parse) => { if (!p) return []; const c0 = textCentre(p), a0 = angOf(p), tol = Math.max(0.75 * (p.size || 10), 4), out = [];
+    for (const it of items) { if (!near(angOf(it), a0)) continue; const v = parse(it.str); if (v == null) continue; const c = textCentre(it); if (Math.abs(c[1] - c0[1]) <= tol) out.push({ it, v, x: c[0], y: c[1], z: it.size || 10 }); }
+    out.sort((a, b) => a.x - b.x); return out.filter((q, i) => !(i && Math.abs(q.x - out[i - 1].x) < 0.5 && q.v === out[i - 1].v)); }; // text drawn twice counts once
+  const labelOf = row => { if (!row.length) return ""; const y = row.reduce((a, q) => a + q.y, 0) / row.length, z = row[0].z, x0 = row[0].x;
+    return items.filter(it => /[A-Za-z]{2,}/.test(it.str || "") && textCentre(it)[0] < x0 && Math.abs(textCentre(it)[1] - y) <= 2 * z).sort((a, b) => b.y - a.y || a.x - b.x).map(it => it.str.trim()).join(" "); };
+  const tops = rowOf(picks.top, levelNum), bots = rowOf(picks.bot, levelNum), chs = rowOf(picks.ch, chainageNum);
+  const labels = { top: labelOf(tops), bot: labelOf(bots), ch: labelOf(chs) }, rows = { top: tops.map(q => q.it), bot: bots.map(q => q.it), ch: chs.map(q => q.it) };
+  if (chs.length < 2) return { columns: [], stretches: [], length: 0, from: null, to: null, mPerPt: null, labels, notes, problems: ["fewer than two chainages in the row clicked"], rows };
+  // the horizontal scale: chainage = a + b x through the columns (median of the slopes between them, so a slip cannot steer it)
+  const sl = []; for (let i = 0; i < chs.length; i++) for (let j = i + 1; j < chs.length; j++) { const dx = chs[j].x - chs[i].x; if (Math.abs(dx) >= 20) sl.push((chs[j].v - chs[i].v) / dx); }
+  const med = a => { const s = a.slice().sort((p, q) => p - q), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
+  const b = med(sl), a = med(chs.map(q => q.v - b * q.x)), cols = chs.map(q => ({ ch: q.v, x: q.x, top: null, bot: null }));
+  if (chs.length >= 3 && Number.isFinite(b) && b !== 0) {
+    // close chainages are written a little apart so the text fits: up to 1.5 text heights out of place is not a slip
+    const z = chs[0].z, tol = Math.max(0.02, 1.5 * z * Math.abs(b)), off = cols.filter((c, i) => Math.abs(c.ch - (a + b * c.x)) > tol && !cols.some((d, j) => j !== i && Math.abs(j - i) === 1 && d.ch === c.ch && Math.abs(d.x - c.x) <= 4 * z));
+    if (off.length > 0.3 * cols.length) notes.push(`the chainages do not follow one horizontal scale (${off.length} of ${cols.length} off it): taken as written`);
+    else for (const c of off) { c.written = c.ch; c.ch = Math.round((a + b * c.x) * 1000) / 1000; notes.push(`chainage written ${f3(c.written)} does not fit its place on the section: taken as ${f3(c.ch)} from where it stands (check the drawing)`); }
+  }
+  // the levels, each under the chainage column it stands over (one level per column per row)
+  const gaps = cols.slice(1).map((c, i) => Math.abs(c.x - cols[i].x)).filter(g => g > 0.5), tolX = Math.max(1.5, Math.min(0.45 * (gaps.length ? Math.min(...gaps) : 20), 0.75 * chs[0].z));
+  for (const [row, key, what] of [[tops, "top", "top"], [bots, "bot", "bottom"]]) { let lost = 0;
+    for (const q of row) { let best = null; for (const c of cols) { const d = Math.abs(c.x - q.x); if (d <= tolX && (!best || d < best.d)) best = { c, d }; }
+      if (!best) { lost++; continue; } const c = best.c; if (c[key] != null && c["_d" + key] <= best.d) { lost++; continue; } if (c[key] != null) lost++; c[key] = q.v; c["_d" + key] = best.d; }
+    if (lost) notes.push(`${lost} number${lost > 1 ? "s" : ""} in the ${what} row stand${lost > 1 ? "" : "s"} under no chainage: left out`); }
+  const dir = b < 0 ? -1 : 1; cols.sort((p, q) => p.ch - q.ch || dir * (p.x - q.x));
+  let use = cols.filter(c => (opts.from == null || c.ch >= opts.from - 1e-9) && (opts.to == null || c.ch <= opts.to + 1e-9));
+  const i0 = use.findIndex(c => c.top != null && c.bot != null), i1 = use.length - 1 - use.slice().reverse().findIndex(c => c.top != null && c.bot != null);
+  if (i0 < 0) return { columns: cols, stretches: [], length: 0, from: null, to: null, mPerPt: Number.isFinite(b) ? Math.abs(b) : null, labels, notes, problems: ["no column holds both levels"], rows };
+  use = use.slice(i0, i1 + 1).filter(c => c.top != null || c.bot != null);
+  for (const key of ["top", "bot"]) use.forEach((c, i) => { if (c[key] != null) return; let p = i - 1, n = i + 1; while (use[p][key] == null) p--; while (use[n][key] == null) n++;
+    const P = use[p], N = use[n], t = N.ch > P.ch ? (c.ch - P.ch) / (N.ch - P.ch) : 0; c[key] = Math.round((P[key] + t * (N[key] - P[key])) * 1000) / 1000; c["i" + key] = true;
+    notes.push(`${key === "top" ? "top" : "bottom"} level at ch ${f3(c.ch)} not written: ${f3(c[key])} by straight line between ch ${f3(P.ch)} and ${f3(N.ch)}`); });
+  const stretches = []; for (let i = 0; i + 1 < use.length; i++) { const c = use[i], d = use[i + 1], len = Math.round((d.ch - c.ch) * 1000) / 1000; if (!(len > 0)) continue;
+    stretches.push({ note: `ch ${f3(c.ch)}–${f3(d.ch)}`, len, top1: c.top, bot1: c.bot, top2: d.top, bot2: d.bot, h1: "", h2: "" }); }
+  for (const c of cols) { delete c._dtop; delete c._dbot; }
+  const length = Math.round(stretches.reduce((s, x) => s + x.len, 0) * 1000) / 1000;
+  return { columns: cols, stretches, length, from: use[0].ch, to: use[use.length - 1].ch, mPerPt: Number.isFinite(b) ? Math.abs(b) : null, labels, notes, problems, rows };
 }
 /**
  * Everything worth taking off a sheet, found in one pass, for the QS to confirm rather than hunt for:
