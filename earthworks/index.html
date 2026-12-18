@@ -56,6 +56,7 @@
   .list div{display:flex; justify-content:space-between; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); align-items:center;}
   .list span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .list button{flex:0 0 auto; white-space:nowrap;}
+  .list summary{padding:3px 6px; cursor:pointer; color:var(--ink-soft); border-bottom:1px solid var(--line);}
   label.row{flex:0 0 auto; white-space:nowrap; gap:4px;}
   /* viewer */
   section.view{display:flex; flex-direction:column; height:100%; min-width:0;}
@@ -66,6 +67,7 @@
   #inner{position:relative; transform-origin:0 0;}
   #pg{display:block; background:#fff;}
   #ov{position:absolute; left:0; top:0;}
+  #dz{position:absolute; left:0; top:0; pointer-events:none; mix-blend-mode:multiply;}
   #ov .lvl{fill:var(--cut); stroke:#fff; stroke-width:.6;} #ov .lvl.text{fill:#7a5c3a;} #ov .lvl.datum{fill:#1f4f86;} #ov .lvl.excl{fill:#999; opacity:.5;} #ov .lvl.manual{fill:var(--fill);}
   #ov text.lab{font:6.5px "Cascadia Mono",Consolas,monospace; fill:#8a3a05; pointer-events:none;}
   #ov .zone{fill:rgba(47,111,176,.10); stroke:#1f4f86; stroke-width:1.6;} #ov .zone.sel{fill:rgba(200,90,16,.12); stroke:var(--accent);}
@@ -96,6 +98,8 @@
     <div class="row"><input type="file" id="designFile" accept=".pdf,application/pdf"><select id="designPage" style="flex:0 0 74px" title="page"></select></div>
     <div class="row" style="margin-top:6px"><button class="tiny on" id="showTopo">Show base</button><button class="tiny" id="showDesign" disabled>Show design</button><button class="tiny" id="loadSample" title="Synthetic topo survey and design sheet">Sample: topo</button><button class="tiny" id="loadSamplePlat" title="Synthetic ERSS layout plan with platforms, ramp and sump, traced">Sample: ERSS plan</button><button class="tiny" id="loadSampleDxf" title="Synthetic ERSS layout as a DXF in SVY21 coordinates">Sample: DXF</button></div>
     <div class="stat" id="designStat"></div>
+    <div class="row" id="ovRow" style="margin-top:6px;display:none"><button class="tiny" id="ovBtn" title="Lay the design sheet over the base, lined up on the spot levels both sheets carry (a plan drawn over the survey)">Overlay on base</button><button class="tiny" id="ovAlign" title="Line the sheets up yourself: click two points on the design, then the same two points on the base">Align by 2 points</button><label style="margin:0;display:flex;align-items:center;gap:4px;font-size:11px">see-through <input type="range" id="ovOpacity" min="0.2" max="1" step="0.05" value="0.7" style="width:70px;min-height:0"></label></div>
+    <div class="stat" id="ovStat"></div>
     <div class="list" id="dxfLayers" hidden></div>
     <p class="hint" id="dxfHint" hidden>Pens of the PDF (colour, line weight, dashed or solid) or layers of the DXF, with the number of closed outlines each draws. “Platforms” makes a platform from every closed outline in that pen or layer and gives it the level written inside it (two levels inside make a ramp); “Boundary” takes its largest closed outline. Pick the pen that draws the toe lines; berm and top-of-slope lines are usually a lighter or dashed pen.</p>
     <div class="list" id="designLevels" hidden></div>
@@ -170,7 +174,7 @@
 </aside>
 <section class="view">
   <div class="toolbar"><button class="tiny" id="zoomOut">−</button><button class="tiny" id="zoomIn">+</button><button class="tiny" id="zoomFit">Fit</button><span class="xy" id="xy"></span><span class="mode" id="modeTag">PAN</span></div>
-  <div id="viewer"><div id="inner"><canvas id="pg"></canvas><svg id="ov"></svg></div></div>
+  <div id="viewer"><div id="inner"><canvas id="pg"></canvas><canvas id="dz"></canvas><svg id="ov"></svg></div></div>
   <div class="legendbar"><span>cut</span><span class="swatch" style="background:linear-gradient(90deg,#fde3c8,#c85a10)"></span><span>fill</span><span class="swatch" style="background:linear-gradient(90deg,#d5e4f5,#2f6fb0)"></span><span id="legendNote"></span></div>
 </section>
 </main>
@@ -178,7 +182,7 @@
 <script type="module">
 "use strict";
 import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
-import { levelsInText, parseSpotLevels, gradientsInText, clusterMarkers, associateMarkers, georeferenceFromGrid, declaredScaleFromText, scaleFromDeclared, calibrateTwoPoints, scaledTransform, georefTwoPoints, parseCoordinateList, proximity, idw, tin, gridVolumes, batterAllowance, polygonArea, toCSV, fmt, flatSurface, slopeRules, parseSlopeText, parseBermText, formatRules, designSurface } from "./engine.js";
+import { levelsInText, parseSpotLevels, gradientsInText, clusterMarkers, associateMarkers, georeferenceFromGrid, declaredScaleFromText, scaleFromDeclared, calibrateTwoPoints, scaledTransform, georefTwoPoints, parseCoordinateList, proximity, idw, tin, gridVolumes, batterAllowance, polygonArea, toCSV, fmt, flatSurface, slopeRules, parseSlopeText, parseBermText, formatRules, designSurface, alignByLevels, similarityFromPoints, applySimilarity } from "./engine.js";
 import { parseDxf, platformsFromDxf, platformsFromPolys, levelTextsFromDxf } from "./dxf.js";
 import { pageTextItems, pageGeometry } from "./pdfgeom.js";
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
@@ -186,18 +190,18 @@ const $ = s => document.querySelector(s);
 const RENDER_SCALE = 1.5;
 const PREVIEW = !!window.__EW_PREVIEW;
 const state = { model: "zones", topo: null, design: null, showing: "topo", T: null, levels: [], excluded: new Set(), offGroups: new Set(), manual: [], zones: [], sel: null, mode: "pan", draft: [], calib: [], zoom: 1, checked: null, vp: null,
-  boundary: null, platformResult: null, pickTarget: "fel", grading: [], gradients: [], georef: [], schedule: [], tracing: null };
+  boundary: null, platformResult: null, pickTarget: "fel", grading: [], gradients: [], georef: [], schedule: [], tracing: null, overlay: null, overlaySaved: null, alignPts: [], alignBase: [], dvp: null, designCache: null, ovToken: 0 };
 
 // ---------- loading ----------
 async function loadPdf(file) { const data = new Uint8Array(await file.arrayBuffer()); const doc = await pdfjsLib.getDocument({ data }).promise; return { doc, name: file.name, pages: doc.numPages }; }
 $("#topoFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; if (/\.dxf$/i.test(f.name)) { await loadDxf(await f.text(), f.name); return; } state.topo = await loadPdf(f); fillPages($("#topoPage"), state.topo.pages); await loadTopoPage(1); });
-$("#designFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; state.design = await loadPdf(f); fillPages($("#designPage"), state.design.pages); $("#showDesign").disabled = false; await scanDesign(); });
+$("#designFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; state.design = await loadPdf(f); fillPages($("#designPage"), state.design.pages); $("#showDesign").disabled = false; designLoaded(); await scanDesign(); });
 $("#topoPage").addEventListener("change", e => { if (!state.topo?.isDxf) loadTopoPage(+e.target.value); });
 $("#designPage").addEventListener("change", () => { if (state.showing === "design") renderPage(state.design.doc, +$("#designPage").value, false); });
 function sampleBytes(name) { if (window.__EW_SAMPLES && window.__EW_SAMPLES[name]) { const bin = atob(window.__EW_SAMPLES[name]); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return Promise.resolve(u8); } return fetch("./" + name).then(r => { if (!r.ok) throw new Error(name + ": " + r.status); return r.arrayBuffer(); }).then(b => new Uint8Array(b)); }
 async function sampleFile(name) { return new File([await sampleBytes(name)], name, { type: "application/pdf" }); }
 async function sampleJson(name) { return JSON.parse(new TextDecoder().decode(await sampleBytes(name))); }
-$("#loadSample").addEventListener("click", async () => { try { state.topo = await loadPdf(await sampleFile("sample_topo.pdf")); fillPages($("#topoPage"), state.topo.pages); await loadTopoPage(1); setModel("zones"); state.design = await loadPdf(await sampleFile("sample_design.pdf")); fillPages($("#designPage"), state.design.pages); $("#showDesign").disabled = false; await scanDesign(); } catch (e) { alert("Could not load the sample sheets: " + e.message); } });
+$("#loadSample").addEventListener("click", async () => { try { state.topo = await loadPdf(await sampleFile("sample_topo.pdf")); fillPages($("#topoPage"), state.topo.pages); await loadTopoPage(1); setModel("zones"); state.design = await loadPdf(await sampleFile("sample_design.pdf")); fillPages($("#designPage"), state.design.pages); $("#showDesign").disabled = false; designLoaded(); await scanDesign(); } catch (e) { alert("Could not load the sample sheets: " + e.message); } });
 $("#loadSamplePlat").addEventListener("click", async () => {
   try {
     state.topo = await loadPdf(await sampleFile("sample_platforms.pdf")); fillPages($("#topoPage"), state.topo.pages); await loadTopoPage(1);
@@ -215,6 +219,7 @@ async function loadTopoPage(no) {
   const t = state.topo; t.pageNo = no; const page = await t.doc.getPage(no); t.page = page;
   t.geom = await pageGeometry(page, pdfjsLib.OPS); t.items = await pageTextItems(page, t.geom);
   state.zones = []; state.excluded = new Set(); state.offGroups = new Set(); state.manual = []; state.sel = null; state.checked = null; state.boundary = null; state.platformResult = null; state.schedule = []; $("#dxfLayers").hidden = $("#dxfHint").hidden = true;
+  state.overlay = null; state.overlaySaved = null; $("#ovBtn").classList.remove("on"); ovStatus(); if (state.design) scanDesign();
   readLevels(); autoScale(); autoModel(); renderSchedule(); renderPens(); await renderPage(t.doc, no, true); showTopo(); renderZoneTable(); boundaryStat(); renderResults(); status();
   const key = "kkl_ew_" + t.name; try { const saved = JSON.parse(localStorage.getItem(key) || "null"); if (saved && saved.page === no) applyProject(saved); } catch (e) {}
 }
@@ -379,9 +384,54 @@ function renderSchedule() {
 }
 // ---------- rendering ----------
 async function renderPage(doc, no, isTopo) {
-  const page = await doc.getPage(no); const vp = page.getViewport({ scale: RENDER_SCALE }); if (isTopo) state.vp = vp;
+  const page = await doc.getPage(no); const vp = page.getViewport({ scale: RENDER_SCALE }); if (isTopo) state.vp = vp; else state.dvp = vp;
   const canvas = $("#pg"); canvas.width = vp.width; canvas.height = vp.height; $("#ov").setAttribute("width", vp.width); $("#ov").setAttribute("height", vp.height); $("#ov").setAttribute("viewBox", `0 0 ${vp.width} ${vp.height}`);
-  await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise; $("#ov").innerHTML = ""; if (isTopo) drawOverlay(); fit();
+  await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise; $("#ov").innerHTML = ""; if (isTopo) drawOverlay(); else drawAlignMarks(); fit(); await drawDesignOverlay();
+}
+// ---------- design sheet laid over the base ----------
+function ovStat(html, bad) { $("#ovStat").innerHTML = bad ? `<span style="color:var(--bad)">${html}</span>` : html; }
+function ovStatus() { const o = state.overlay; if (!o) { ovStat(""); return; }
+  const n = state.T ? o.scale * state.T.mPerPt / scaleFromDeclared(1) : null, d = o.declared;
+  const off = n && d ? n / d - 1 : 0;
+  ovStat((o.how === "levels" ? `design p${o.page} laid over the base on <b>${o.matches}</b> spot levels both sheets carry` : `design p${o.page} laid over the base on 2 points`) + ` · drawn at ×${o.scale.toFixed(3)} of the base` + (n ? ` (≈ 1:${n.toFixed(0)})` : "") + ` · turned ${o.rotationDeg.toFixed(1)}°` + (o.rmsPt != null && state.T ? ` · fit ±${(o.rmsPt * state.T.mPerPt).toFixed(2)} m` : "")
+    + (d && Math.abs(off) > 0.02 ? ` · <b style="color:var(--bad)">its title block says 1:${d}: the plan is not at its stated scale</b>` : d ? ` · title block 1:${d} agrees` : "") + (o.on ? "" : " · hidden")); }
+function designLoaded() { state.designCache = null; $("#ovRow").style.display = "flex"; $("#ovBtn").classList.remove("on");
+  const sv = state.overlaySaved; state.overlay = sv && state.design && sv.design === state.design.name ? { ...sv, on: false } : null; ovStatus(); }
+async function designLevelsOn(pageNo) { const page = await state.design.doc.getPage(pageNo); const geom = await pageGeometry(page, pdfjsLib.OPS); const items = await pageTextItems(page, geom);
+  return { items, levels: associateMarkers(parseSpotLevels(items, { min: +$("#lvMin").value, max: +$("#lvMax").value }), clusterMarkers(geom.markers)) }; }
+async function overlayOn() {
+  if (!state.design) return; if (state.topo?.isDxf || !state.vp) { ovStat("The overlay needs a PDF base sheet.", true); return; }
+  const pageNo = +$("#designPage").value; let o = state.overlay;
+  if (o && o.on) { o.on = false; $("#ovBtn").classList.remove("on"); ovStatus(); await drawDesignOverlay(); saveLocal(); return; }
+  if (!o || o.page !== pageNo) { ovStat("reading the levels on the design sheet…"); const { items, levels } = await designLevelsOn(pageNo); const a = alignByLevels(state.levels, levels);
+    if (!a.ok) { state.overlay = null; ovStat(`Not lined up on levels: ${esc(a.reason)}. Use “Align by 2 points”: click two points on the design, then the same two on the base.`, true); return; }
+    o = state.overlay = { design: state.design.name, page: pageNo, m: a.m, t: a.t, scale: a.scale, rotationDeg: a.rotationDeg, how: "levels", matches: a.matches, rmsPt: a.rmsPt, declared: declaredScaleFromText(items) }; scanDesign(); }
+  o.on = true; $("#ovBtn").classList.add("on"); ovStatus(); if (state.showing !== "topo") showTopo(); else await drawDesignOverlay(); saveLocal();
+}
+$("#ovBtn").addEventListener("click", overlayOn);
+$("#ovAlign").addEventListener("click", async () => { if (!state.design) return; if (state.topo?.isDxf || !state.vp) { ovStat("The overlay needs a PDF base sheet.", true); return; }
+  state.alignPts = []; state.alignBase = []; state.showing = "design"; $("#showDesign").classList.add("on"); $("#showTopo").classList.remove("on"); setMode("alignD"); await renderPage(state.design.doc, +$("#designPage").value, false); });
+$("#ovOpacity").addEventListener("input", () => { $("#dz").style.opacity = $("#ovOpacity").value; });
+async function finishAlign() { const [o1, o2] = state.alignPts, [b1, b2] = state.alignBase; state.alignPts = []; state.alignBase = []; setMode("pan");
+  const s = similarityFromPoints(o1, o2, b1, b2); if (!s.ok) { ovStat(esc(s.reason), true); drawOverlay(); return; }
+  const pageNo = +$("#designPage").value; const { items } = await designLevelsOn(pageNo);
+  state.overlay = { design: state.design.name, page: pageNo, m: s.m, t: s.t, scale: s.scale, rotationDeg: s.rotationDeg, how: "points", matches: null, rmsPt: null, declared: declaredScaleFromText(items), on: true };
+  $("#ovBtn").classList.add("on"); ovStatus(); drawOverlay(); scanDesign(); await drawDesignOverlay(); saveLocal(); }
+function drawAlignMarks() { if (state.showing !== "design" || !state.dvp) return; $("#ov").innerHTML = state.alignPts.map((p, i) => { const [x, y] = state.dvp.convertToViewportPoint(p.x, p.y); return `<circle class="calib" cx="${x}" cy="${y}" r="6"></circle><text class="zl" x="${x + 8}" y="${y - 6}">${i + 1}</text>`; }).join(""); }
+/** The design page, tinted, drawn on its own layer over the base with one affine map: design px → design pt → base pt → base px. */
+async function drawDesignOverlay() {
+  const c = $("#dz"), pg = $("#pg"); const token = ++state.ovToken; c.width = pg.width; c.height = pg.height; c.style.opacity = $("#ovOpacity").value;
+  const ctx = c.getContext("2d"); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
+  const o = state.overlay; if (!o?.on || state.showing !== "topo" || !state.vp || !state.design || state.topo?.isDxf) return;
+  const page = await state.design.doc.getPage(o.page); const v1 = page.getViewport({ scale: 1 });
+  const s = Math.max(0.2, Math.min(RENDER_SCALE * o.scale, 6000 / Math.max(v1.width, v1.height))); const key = o.page + "@" + s.toFixed(3);
+  if (state.designCache?.key !== key) { const dv = page.getViewport({ scale: s }); const cv = document.createElement("canvas"); cv.width = Math.ceil(dv.width); cv.height = Math.ceil(dv.height); const cx = cv.getContext("2d");
+    await page.render({ canvasContext: cx, viewport: dv }).promise; cx.globalCompositeOperation = "lighten"; cx.fillStyle = "rgb(200,0,120)"; cx.fillRect(0, 0, cv.width, cv.height);   // black lines turn magenta, white stays white
+    state.designCache = { key, cv, dv }; }
+  if (token !== state.ovToken) return; const { cv, dv } = state.designCache;
+  const map = (u, w) => { const [x, y] = dv.convertToPdfPoint(u, w); const q = applySimilarity(o, x, y); return state.vp.convertToViewportPoint(q.x, q.y); };
+  const p0 = map(0, 0), p1 = map(1, 0), p2 = map(0, 1);
+  ctx.setTransform(p1[0] - p0[0], p1[1] - p0[1], p2[0] - p0[0], p2[1] - p0[1], p0[0], p0[1]); ctx.drawImage(cv, 0, 0); ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 function showTopo() { state.showing = "topo"; $("#showTopo").classList.add("on"); $("#showDesign").classList.remove("on"); if (state.topo?.isDxf) renderDxf(); else if (state.topo) renderPage(state.topo.doc, state.topo.pageNo, true); }
 $("#showTopo").addEventListener("click", showTopo);
@@ -399,6 +449,7 @@ function drawOverlay() {
   if (state.draft.length) { const pts = state.draft.map(p => toPx(p.x, p.y)); s += `<polyline class="draft" points="${ptsAttr(pts)}"></polyline>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#c85a10"></circle>`).join(""); }
   if (state.grading.length) { const pts = state.grading.map(p => toPx(p.x, p.y)); s += pts.map(p => `<circle class="ramp" cx="${p[0]}" cy="${p[1]}" r="5"></circle>`).join(""); }
   if (state.georef.length) { const pts = state.georef.map(p => toPx(p.x, p.y)); s += pts.map((p, i) => `<circle class="calib" cx="${p[0]}" cy="${p[1]}" r="6"></circle><text class="rl" x="${p[0] + 7}" y="${p[1] - 5}">${i + 1}</text>`).join(""); }
+  if (state.alignBase.length) s += state.alignBase.map((p, i) => { const q = toPx(p.x, p.y); return `<circle class="calib" cx="${q[0]}" cy="${q[1]}" r="6"></circle><text class="rl" x="${q[0] + 7}" y="${q[1] - 5}">${i + 1}</text>`; }).join("");
   if (state.calib.length) { const pts = state.calib.map(p => toPx(p.x, p.y)); s += pts.map(p => `<circle class="calib" cx="${p[0]}" cy="${p[1]}" r="5"></circle>`).join(""); if (pts.length === 2) s += `<line class="calib" x1="${pts[0][0]}" y1="${pts[0][1]}" x2="${pts[1][0]}" y2="${pts[1][1]}"></line>`; }
   const labels = $("#showLabels").checked;
   state.levels.forEach((l, i) => { const [px, py] = toPx(l.px, l.py); const ex = state.excluded.has(i) || state.offGroups.has(levelGroup(l));
@@ -429,7 +480,7 @@ function setZoom(z) { state.zoom = Math.max(0.15, Math.min(6, z)); $("#inner").s
 function fit() { const v = $("#viewer"); setZoom(Math.min((v.clientWidth - 4) / $("#pg").width, (v.clientHeight - 4) / $("#pg").height)); }
 $("#zoomIn").addEventListener("click", () => setZoom(state.zoom * 1.25)); $("#zoomOut").addEventListener("click", () => setZoom(state.zoom / 1.25)); $("#zoomFit").addEventListener("click", fit);
 $("#viewer").addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(state.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }, { passive: false });
-const MODE_TEXT = { pan: "PAN", calib: "CALIBRATE: click 2 points", georef: "GEOREFERENCE: click point 1, then point 2", zone: "DRAW: click corners, double-click to finish", boundary: "DRAW BOUNDARY: click corners, double-click to finish", excl: "EXCLUDE / INCLUDE: click dots", add: "ADD LEVEL: click a point", pick: "PICK: click a level written on the sheet", grade: "RAMP: click end 1, then end 2" };
+const MODE_TEXT = { pan: "PAN", calib: "CALIBRATE: click 2 points", georef: "GEOREFERENCE: click point 1, then point 2", zone: "DRAW: click corners, double-click to finish", boundary: "DRAW BOUNDARY: click corners, double-click to finish", excl: "EXCLUDE / INCLUDE: click dots", add: "ADD LEVEL: click a point", pick: "PICK: click a level written on the sheet", grade: "RAMP: click end 1, then end 2", alignD: "ALIGN: click point 1, then point 2 on the design sheet", alignB: "ALIGN: click the same point 1, then point 2 on the base" };
 function setMode(m) { state.mode = m; $("#modeTag").textContent = MODE_TEXT[m];
   $("#modeExcl").classList.toggle("on", m === "excl"); $("#modeAdd").classList.toggle("on", m === "add"); $("#drawZone").classList.toggle("on", m === "zone"); $("#drawBoundary").classList.toggle("on", m === "boundary"); $("#zPick").classList.toggle("on", m === "pick" && state.pickTarget === "fel"); $("#pickEgl").classList.toggle("on", m === "pick" && state.pickTarget === "egl"); $("#zGrade").classList.toggle("on", m === "grade"); $("#georefBtn").classList.toggle("on", m === "georef");
   const drawing = m === "zone" || m === "boundary"; $("#finishZone").disabled = !drawing; $("#cancelZone").disabled = !drawing; }
@@ -441,11 +492,14 @@ $("#finishZone").addEventListener("click", finishDraft);
 $("#zPick").addEventListener("click", () => { state.pickTarget = "fel"; setMode(state.mode === "pick" ? "pan" : "pick"); });
 $("#zGrade").addEventListener("click", () => { if (state.sel == null) return; state.grading = []; setMode("grade"); drawOverlay(); });
 $("#zGradeClear").addEventListener("click", () => { const z = state.zones[state.sel]; if (!z) return; z.grade = null; z.result = null; renderZoneTable(); drawOverlay(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { state.draft = []; state.calib = []; state.grading = []; state.georef = []; state.tracing = null; setMode("pan"); renderSchedule(); drawOverlay(); } if (e.key === "Enter" && (state.mode === "zone" || state.mode === "boundary")) finishDraft(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (state.mode === "alignD" || state.mode === "alignB") { state.alignPts = []; state.alignBase = []; } state.draft = []; state.calib = []; state.grading = []; state.georef = []; state.tracing = null; setMode("pan"); renderSchedule(); drawOverlay(); } if (e.key === "Enter" && (state.mode === "zone" || state.mode === "boundary")) finishDraft(); });
 function pagePointFromEvent(e) { const r = $("#inner").getBoundingClientRect(); const px = (e.clientX - r.left) / state.zoom, py = (e.clientY - r.top) / state.zoom; const [x, y] = toPdf(px, py); return { x, y }; }
 $("#inner").addEventListener("mousemove", e => { if (!state.vp || state.showing !== "topo") return; const p = pagePointFromEvent(e); const w = state.T ? state.T.toWorld(p.x, p.y) : null; $("#xy").textContent = w ? `${worldMode() ? "E " + w.X.toFixed(2) + "  N " + w.Y.toFixed(2) : "x " + w.X.toFixed(2) + "  y " + w.Y.toFixed(2) + " m"}` : `${p.x.toFixed(1)}, ${p.y.toFixed(1)} pt`; });
 $("#inner").addEventListener("click", e => {
+  if (state.mode === "alignD" && state.showing === "design" && state.dvp) { const r = $("#inner").getBoundingClientRect(); const [x, y] = state.dvp.convertToPdfPoint((e.clientX - r.left) / state.zoom, (e.clientY - r.top) / state.zoom);
+    state.alignPts.push({ x, y }); drawAlignMarks(); if (state.alignPts.length === 2) { state.alignBase = []; setMode("alignB"); showTopo(); } return; }
   if (!state.vp || state.showing !== "topo") return; const p = pagePointFromEvent(e);
+  if (state.mode === "alignB") { state.alignBase.push(p); drawOverlay(); if (state.alignBase.length === 2) finishAlign(); return; }
   if (state.mode === "calib") { state.calib.push(p); if (state.calib.length === 2) { const m = calibrateTwoPoints(state.calib[0], state.calib[1], +$("#calibDist").value); state.T = { mode: "calibrated", ...scaledTransform(m) }; $("#scaleStat").innerHTML = `calibrated: <b>${m.toFixed(5)} m/pt</b> (≈ 1:${Math.round(m / scaleFromDeclared(1))})`; setMode("pan"); boundaryStat(); status(); } drawOverlay(); }
   else if (state.mode === "georef") { state.georef.push(p); if (state.georef.length === 2) { finishGeoref(); setMode("pan"); } drawOverlay(); }
   else if (state.mode === "zone" || state.mode === "boundary") { state.draft.push(p); drawOverlay(); }
@@ -486,11 +540,24 @@ $("#zDerive").addEventListener("click", () => { const z = state.zones[state.sel]
 
 // ---------- design sheet levels ----------
 async function scanDesign() {
-  const d = state.design; const rows = []; const maxP = Math.min(d.pages, 30);
-  for (let p = 1; p <= maxP; p++) { const items = await pageTextItems(await d.doc.getPage(p)); for (const it of items) for (const { value: v } of levelsInText(it.str)) if (v >= +$("#lvMin").value && v <= +$("#lvMax").value) rows.push({ page: p, value: v, text: it.str.trim() }); }
-  const seen = new Set(); const uniq = rows.filter(r => { const k = r.page + "|" + r.text + "|" + r.value; if (seen.has(k)) return false; seen.add(k); return true; });
-  $("#designStat").innerHTML = `${esc(d.name)}: <b>${uniq.length}</b> level-like values on ${maxP} page${maxP > 1 ? "s" : ""}`;
-  const box = $("#designLevels"); box.hidden = !uniq.length; box.innerHTML = uniq.map(r => `<div><span title="${esc(r.text)}">p${r.page} · ${esc(r.text)}</span><button class="tiny" data-v="${r.value}" data-t="${esc(r.text)}">→ FEL</button></div>`).join("");
+  const d = state.design; const rows = []; const maxP = Math.min(d.pages, 30); d.text = d.text || {};
+  for (let p = 1; p <= maxP; p++) { const items = d.text[p] || (d.text[p] = await pageTextItems(await d.doc.getPage(p))); for (const it of items) for (const { value: v } of levelsInText(it.str)) if (v >= +$("#lvMin").value && v <= +$("#lvMax").value) rows.push({ page: p, value: v, text: it.str.trim(), x: it.x, y: it.y }); }
+  // levels with words beside them (RL, FORMATION, FEL, COL…) first. Bare numbers are spot levels; once the plan is laid over the base,
+  // a bare number sitting on a base level of the same value is the survey the plan carries, the rest are the plan's own (often "+14.80").
+  const o = state.overlay, known = !!(o && state.levels.length && !state.topo?.isDxf), byV = new Map();
+  if (known) for (const l of state.levels) { const k = l.value.toFixed(3); (byV.get(k) || byV.set(k, []).get(k)).push(l); }
+  const tol = o && o.how === "levels" ? Math.max(4, 3 * (o.rmsPt || 0)) : 8;
+  const onSurvey = r => { if (!known || r.page !== o.page) return false; const q = applySimilarity(o, r.x, r.y); return (byV.get(r.value.toFixed(3)) || []).some(l => Math.hypot(l.x - q.x, l.y - q.y) <= tol); };
+  const kind = r => /[A-Za-z]{2,}/.test(r.text) ? "lab" : onSurvey(r) ? "sv" : "bare";
+  const seen = new Set(); const uniq = rows.map(r => ({ ...r, kind: kind(r) })).filter(r => { const k = r.kind + "|" + r.page + "|" + r.text + "|" + r.value; if (seen.has(k)) return false; seen.add(k); return true; });
+  const lab = uniq.filter(r => r.kind === "lab"), bare = uniq.filter(r => r.kind === "bare"), sv = uniq.filter(r => r.kind === "sv"), pl = n => n === 1 ? "" : "s";
+  const shown = known ? [...lab, ...bare] : lab.length ? lab : bare, hidden = known ? sv : lab.length ? bare : [];
+  const parts = []; if (lab.length) parts.push(`<b>${lab.length}</b> labelled level${pl(lab.length)}`);
+  if (known) { parts.push(`${bare.length} bare value${pl(bare.length)} of its own`); parts.push(`${sv.length} on the survey it carries`); } else if (bare.length) parts.push(lab.length ? `${bare.length} bare value${pl(bare.length)}` : `<b>${bare.length}</b> level-like value${pl(bare.length)}`);
+  $("#designStat").innerHTML = `${esc(d.name)}: ${parts.join(" · ") || "no level-like values"} on ${maxP} page${maxP > 1 ? "s" : ""}`;
+  const row = r => `<div><span title="${esc(r.text)}">p${r.page} · ${esc(r.text)}</span><button class="tiny" data-v="${r.value}" data-t="${esc(r.text)}">→ FEL</button></div>`;
+  const box = $("#designLevels"); box.hidden = !uniq.length;
+  box.innerHTML = shown.map(row).join("") + (hidden.length ? `<details><summary>${hidden.length} bare value${pl(hidden.length)}: ${known ? "the survey levels this plan carries" : "spot levels; lay the plan over the base to pick out the survey it carries"}</summary>${hidden.map(row).join("")}</details>` : "");
   box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { const z = state.zones[state.sel]; if (!z) { alert("Select a zone or platform first"); return; } z.fel = +b.dataset.v; z.grade = null; z.note = `${state.design.name}: ${b.dataset.t}`; z.result = null; state.platformResult = null; renderZoneTable(); drawOverlay(); }));
 }
 
@@ -589,12 +656,13 @@ $("#csvCells").addEventListener("click", () => { const rows = [];
 const fileBase = () => (state.topo?.name || "earthworks").replace(/\.pdf$/i, "");
 function project() { return { version: 3, model: state.model, sheet: state.topo?.name, page: state.topo?.pageNo, transform: state.T ? { mode: state.T.mode, mPerPt: state.T.mPerPt, scale: state.T.scale, points: state.T.points } : null, schedule: state.schedule,
   zones: state.zones.map(z => ({ name: z.name, fel: z.fel, grade: z.grade, sides: z.sides, note: z.note, poly: z.poly })), boundary: state.boundary, excluded: [...state.excluded].map(i => state.levels[i]).filter(Boolean).map(l => [l.px, l.py, l.value]), offGroups: [...state.offGroups], manual: state.manual, settings: settings(),
-  platform: { eglMode: $("#eglMode").value, eglLevel: $("#eglLevel").value, rulesText: $("#rulesText").value, bermsText: $("#bermsText").value, stagesText: $("#stagesText").value, corners: $("#corners").value }, checked: state.checked }; }
+  platform: { eglMode: $("#eglMode").value, eglLevel: $("#eglLevel").value, rulesText: $("#rulesText").value, bermsText: $("#bermsText").value, stagesText: $("#stagesText").value, corners: $("#corners").value }, checked: state.checked, overlay: state.overlay ? { design: state.overlay.design, page: state.overlay.page, m: state.overlay.m, t: state.overlay.t, scale: state.overlay.scale, rotationDeg: state.overlay.rotationDeg, how: state.overlay.how, matches: state.overlay.matches, rmsPt: state.overlay.rmsPt, declared: state.overlay.declared } : state.overlaySaved }; }
 function applyProject(p) { if (p.transform && !["grid", "dxf"].includes(p.transform.mode) && !state.topo?.isDxf) { if (p.transform.mode === "declared") setDeclared(p.transform.scale); else if (p.transform.mode === "georef" && p.transform.points) { const q = p.transform.points; state.georef = [q.p1, q.p2]; ["gE1", "gN1", "gE2", "gN2"].forEach((id, i) => $("#" + id).value = [q.w1.E, q.w1.N, q.w2.E, q.w2.N][i]); finishGeoref(); } else { state.T = { mode: "calibrated", ...scaledTransform(p.transform.mPerPt) }; $("#scaleStat").innerHTML = `calibrated (project): <b>${p.transform.mPerPt.toFixed(5)} m/pt</b>`; } }
   state.schedule = p.schedule || [];
   state.zones = (p.zones || []).map(z => ({ grade: null, sides: "rules", ...z, result: null })); state.boundary = p.boundary || null; state.platformResult = null; state.manual = p.manual || []; state.offGroups = new Set(p.offGroups || []); state.excluded = new Set(); for (const [x, y, v] of p.excluded || []) { const i = state.levels.findIndex(l => Math.abs(l.px - x) < 0.5 && Math.abs(l.py - y) < 0.5 && l.value === v); if (i >= 0) state.excluded.add(i); }
   if (p.settings) { $("#surface").value = p.settings.surface; $("#kNear").value = p.settings.k; $("#radius").value = p.settings.radius; $("#cell").value = p.settings.cell; $("#sample").value = p.settings.sample; $("#batter").value = p.settings.batter; const b = p.settings.bands.join(","); if ([...$("#bands").options].some(o => o.value === b)) $("#bands").value = b; else { $("#bands").value = "custom"; $("#bandsCustom").value = b; } }
   if (p.platform) { $("#eglMode").value = p.platform.eglMode || "flat"; $("#eglLevel").value = p.platform.eglLevel ?? ""; $("#rulesText").value = p.platform.rulesText || ""; $("#bermsText").value = p.platform.bermsText || ""; $("#stagesText").value = p.platform.stagesText || ""; $("#corners").value = p.platform.corners || "mitred"; $("#eglLevel").disabled = $("#eglMode").value !== "flat"; }
+  state.overlaySaved = p.overlay || null; if (p.overlay && state.design && p.overlay.design === state.design.name && !state.overlay) { state.overlay = { ...p.overlay, on: false }; ovStatus(); }
   if (p.model) setModel(p.model); state.checked = p.checked || null; readLevelsStat(); renderZoneTable(); renderSchedule(); boundaryStat(); renderResults(); drawOverlay(); status(); }
 function saveLocal() { try { if (state.topo) localStorage.setItem("kkl_ew_" + state.topo.name, JSON.stringify(project())); } catch (e) {} }
 $("#saveProj").addEventListener("click", () => { saveLocal(); download(fileBase() + "_project.json", JSON.stringify(project(), null, 1), "application/json"); });

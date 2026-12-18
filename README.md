@@ -36,7 +36,8 @@ batter, giving the cut per platform, on the slopes, by depth band and by constru
 closed outlines drawn in the toe-line pen become the platforms with their labels, no tracing; a DXF
 gives the same from its layers;
 surveyed boundary coordinates can be pasted; a measurement schedule (the QS's dims list) drives the
-tracing. Colour overlay for checking, CSV export and a checked-by stamp. `earthworks/engine.js` holds the arithmetic
+tracing. The architect's plan is laid over the survey on the spot levels both sheets carry (or by two
+points), so the zones are traced over the building footprint. Colour overlay for checking, CSV export and a checked-by stamp. `earthworks/engine.js` holds the arithmetic
 and is tested with `npm test` against two synthetic sheets with independent truth volumes (see
 `earthworks/README.md`).
 

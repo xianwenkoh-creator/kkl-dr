@@ -117,21 +117,39 @@ p.text(300, 690, "MH 102.35 IL 100.12", 6)   # manhole cover level and invert: c
 p.rgb(0.8, 0.1, 0.1); p.width(1.0); p.poly([pt(E0 + 10, N0 + 10), pt(E0 + 180, N0 + 10), pt(E0 + 180, N0 + 110), pt(E0 + 10, N0 + 110)])
 topo = p
 
-# ---- design sheet: excavation plan with zone outlines and level notes ----
+# ---- design sheet: excavation plan drawn over the survey (as an xref), at 1:600 and turned 12 deg, as plans come ----
+DSCALE, DTHETA, D_ORIGIN = 600, math.radians(12.0), (160.0, 60.0)
+PT_TO_M_D = 25.4 / 72 / 1000 * DSCALE
+def dpt(e, n):
+    lx, ly = (e - E0) / PT_TO_M_D, (n - N0) / PT_TO_M_D; c, s_ = math.cos(DTHETA), math.sin(DTHETA)
+    return (D_ORIGIN[0] + lx * c - ly * s_, D_ORIGIN[1] + lx * s_ + ly * c)
+def drot(dx, dy): c, s_ = math.cos(DTHETA), math.sin(DTHETA); return (dx * c - dy * s_, dx * s_ + dy * c)
 d = Page()
 d.rgb(0, 0, 0); d.width(1.2); d.poly([(20, 20), (W - 20, 20), (W - 20, H - 20), (20, H - 20)])
 d.width(0.8); d.line((W - 360, 20), (W - 360, 120)); d.line((W - 360, 120), (W - 20, 120))
-d.text(W - 350, 100, "EXCAVATION PLAN", 9); d.text(W - 350, 84, "PROPOSED BASEMENT AND PLATFORM WORKS", 7); d.text(W - 350, 68, "DWG NO: C-102   REV: B", 7); d.text(W - 350, 52, "SCALE 1:500 @ A3", 7)
+d.text(W - 350, 100, "EXCAVATION PLAN", 9); d.text(W - 350, 84, "PROPOSED BASEMENT AND PLATFORM WORKS", 7); d.text(W - 350, 68, "DWG NO: C-102   REV: B", 7); d.text(W - 350, 52, "SCALE 1:600 @ A3", 7)
+# the survey as an xref in grey: 7 in 10 of the spot levels, marker and label turned with the drawing
+d.rgb(0.5, 0.5, 0.5); d.width(0.4); xref = 0
+for i, (e, n, z) in enumerate(spots):
+    if i % 10 >= 7: continue
+    x, y = dpt(e, n); a, b = drot(1.5, 0); c_, e_ = drot(0, 1.5)
+    d.line((x - a, y - b), (x + a, y + b)); d.line((x - c_, y - e_), (x + c_, y + e_))
+    ox, oy = drot(2.0, 1.5); d.ops.append("0.5 0.5 0.5 rg"); d.text(x + ox, y + oy, f"{z:.3f}" if i % 17 == 0 else f"{z:.2f}", 5, rot=math.degrees(DTHETA)); xref += 1
+d.ops.append("0 0 0 rg")
 d.rgb(0, 0, 0.8); d.width(1.0)
 for name, zn in zones.items():
-    pts_ = [pt(*q) for q in zn["poly"]]; d.poly(pts_); cx = sum(q[0] for q in pts_) / len(pts_); cy = sum(q[1] for q in pts_) / len(pts_)
-    d.rgb(0, 0, 0); d.text(cx - 40, cy + 6, f"ZONE {name}", 8); d.text(cx - 40, cy - 6, f"FORMATION LEVEL RL {zn['fel']:.3f}", 7); d.rgb(0, 0, 0.8)
+    pts_ = [dpt(*q) for q in zn["poly"]]; d.poly(pts_); cx = sum(q[0] for q in pts_) / len(pts_); cy = sum(q[1] for q in pts_) / len(pts_)
+    d.rgb(0, 0, 0); ax, ay = drot(-40, 6); bx, by = drot(-40, -6)
+    d.text(cx + ax, cy + ay, f"ZONE {name}", 8, rot=math.degrees(DTHETA)); d.text(cx + bx, cy + by, f"FORMATION LEVEL RL {zn['fel']:.3f}", 7, rot=math.degrees(DTHETA)); d.rgb(0, 0, 0.8)
 d.rgb(0, 0, 0)
 d.text(60, 780, "NOTES:", 8)
 d.text(60, 766, "1. ZONE A: BASEMENT. SSL 99.000. SLAB 400 THK, BLINDING 50 THK, HARDCORE 50 THK. FORMATION LEVEL = 98.500.", 6)
 d.text(60, 754, "2. ZONE B: PLATFORM. PLATFORM LEVEL RL 101.500 LESS 300 THK GRANULAR SUB-BASE. FORMATION LEVEL = 101.200.", 6)
 d.text(60, 742, "3. ALL LEVELS IN METRES TO SHD. EXCAVATION MEASURED NETT, VERTICAL SIDES, NO WORKING SPACE.", 6)
-d.text(60, 730, "4. LOCAL DEEPENING AT LIFT PIT: 1.500 BELOW FORMATION (NOT SHOWN).", 6)
+d.text(60, 730, "4. LOCAL DEEPENING AT LIFT PIT: 1.500 BELOW FORMATION (NOT SHOWN). EXISTING LEVELS IN GREY FROM THE SURVEY.", 6)
+# topo page point = m * design page point + t (complex): m = (600/500) e^(-i 12 deg), t = topo origin - m * design origin
+km = complex(PT_TO_M_D / PT_TO_M, 0) * complex(math.cos(-DTHETA), math.sin(-DTHETA)); kt = complex(*ORIGIN_PT) - km * complex(*D_ORIGIN)
+truth["design_to_topo"] = {"m": [km.real, km.imag], "t": [kt.real, kt.imag], "scale": DSCALE, "turn_deg": 12.0, "xref_levels": xref}
 design = d
 
 here = os.path.dirname(os.path.abspath(__file__))

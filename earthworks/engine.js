@@ -241,6 +241,59 @@ function fitLine(pairs) {                                        // least square
   const den = n * sxx - sx * sx; if (Math.abs(den) < 1e-9) return null;
   const a = (n * sxy - sx * sy) / den; return { a, b: (sy - a * sx) / n };
 }
+// ---------- one sheet laid over another ----------
+/** A similarity between two sheets' page points: base = m·other + t, with m = [scale·cos θ, scale·sin θ] and t a shift. */
+export function applySimilarity(sim, x, y) { const [a, b] = sim.m, [e, f] = sim.t; return { x: a * x - b * y + e, y: b * x + a * y + f }; }
+export function invertSimilarity(sim) { const [a, b] = sim.m, k = a * a + b * b, ia = a / k, ib = -b / k, [e, f] = sim.t; return { m: [ia, ib], t: [-(ia * e - ib * f), -(ib * e + ia * f)] }; }
+/** The similarity that takes two points of one sheet (o1, o2) onto the same two points of the base (b1, b2). */
+export function similarityFromPoints(o1, o2, b1, b2) {
+  const ox = o2.x - o1.x, oy = o2.y - o1.y, bx = b2.x - b1.x, by = b2.y - b1.y, d = ox * ox + oy * oy;
+  if (!(d > 1e-6) || !(bx * bx + by * by > 1e-6)) return { ok: false, reason: "the two points are the same" };
+  const a = (bx * ox + by * oy) / d, b = (by * ox - bx * oy) / d;
+  const sim = { m: [a, b], t: [b1.x - (a * o1.x - b * o1.y), b1.y - (b * o1.x + a * o1.y)] };
+  return { ok: true, ...sim, scale: Math.hypot(a, b), rotationDeg: Math.atan2(b, a) * 180 / Math.PI };
+}
+function fitSimilarity(P) {                                       // least squares over [[ox, oy, bx, by], ...]
+  const n = P.length; let ox = 0, oy = 0, bx = 0, by = 0; for (const p of P) { ox += p[0]; oy += p[1]; bx += p[2]; by += p[3]; } ox /= n; oy /= n; bx /= n; by /= n;
+  let sa = 0, sb = 0, d = 0; for (const p of P) { const u = p[0] - ox, v = p[1] - oy, U = p[2] - bx, V = p[3] - by; sa += U * u + V * v; sb += V * u - U * v; d += u * u + v * v; }
+  if (!(d > 0)) return null; const a = sa / d, b = sb / d; return { m: [a, b], t: [bx - (a * ox - b * oy), by - (b * ox + a * oy)] };
+}
+/** Lay another sheet (an architect's or engineer's plan) over the base by the spot levels both carry: plans are
+ *  usually drawn over the survey, so the same value sits on the same ground point on both sheets. Pairs of equal
+ *  values vote for a similarity (scale, turn and shift between the two sheets' page points); the best is refined
+ *  by least squares on one-to-one matches. Levels are {value, decimals, px, py}. Returns base = m·other + t. */
+export function alignByLevels(base, other, opts = {}) {
+  const tol = opts.tol ?? 3, minMatches = opts.minMatches ?? 12, iters = opts.iterations ?? 6000, minSpan = opts.minSpan ?? 40;
+  const key = l => Number(l.value).toFixed(l.decimals ?? 2) + "/" + (l.decimals ?? 2);
+  const idx = new Map(); base.forEach((l, i) => { const k = key(l); if (!idx.has(k)) idx.set(k, []); idx.get(k).push(i); });
+  const cnt = new Map(); other.forEach(l => { const k = key(l); cnt.set(k, (cnt.get(k) || 0) + 1); });
+  const pairs = [], seeds = []; let common = 0;
+  other.forEach((l, j) => { const k = key(l), bs = idx.get(k); if (!bs) return; common++; for (const i of bs) { pairs.push([i, j]); if (bs.length * cnt.get(k) <= 9) seeds.push([i, j]); } });
+  if (common < minMatches) return { ok: false, reason: common ? `only ${common} level${common === 1 ? "" : "s"} on this sheet share${common === 1 ? "s" : ""} a value with the base` : "no level on this sheet shares a value with the base", common };
+  const S = seeds.length >= 2 ? seeds : pairs; let seed = (opts.seed ?? 12345) >>> 0;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const score = sim => { let n = 0; const [a, b] = sim.m, [e, f] = sim.t; for (const [i, j] of pairs) { const o = other[j], q = base[i]; const dx = a * o.px - b * o.py + e - q.px, dy = b * o.px + a * o.py + f - q.py; if (dx * dx + dy * dy <= tol * tol) n++; } return n; };
+  let best = null;
+  for (let it = 0; it < iters; it++) {
+    const p = S[Math.floor(rnd() * S.length)], q = S[Math.floor(rnd() * S.length)]; if (p[0] === q[0] || p[1] === q[1]) continue;
+    const o1 = other[p[1]], o2 = other[q[1]]; if (Math.hypot(o2.px - o1.px, o2.py - o1.py) < minSpan) continue;
+    const b1 = base[p[0]], b2 = base[q[0]]; const sim = similarityFromPoints({ x: o1.px, y: o1.py }, { x: o2.px, y: o2.py }, { x: b1.px, y: b1.py }, { x: b2.px, y: b2.py });
+    if (!sim.ok || sim.scale < 0.02 || sim.scale > 50) continue;
+    const n = score(sim); if (!best || n > best.n) best = { ...sim, n };
+  }
+  if (!best || best.n < minMatches) return { ok: false, reason: `the levels with equal values do not line up (best fit ${best ? best.n : 0}, ${minMatches} needed)`, common };
+  let sim = best, used = [];
+  for (let round = 0; round < 3; round++) {                       // one-to-one matches nearest first, then least squares
+    const cand = []; const [a, b] = sim.m, [e, f] = sim.t;
+    for (const [i, j] of pairs) { const o = other[j], q = base[i]; const r = Math.hypot(a * o.px - b * o.py + e - q.px, b * o.px + a * o.py + f - q.py); if (r <= tol) cand.push([r, i, j]); }
+    cand.sort((u, v) => u[0] - v[0]); const ub = new Set(), uo = new Set(); used = [];
+    for (const [, i, j] of cand) { if (ub.has(i) || uo.has(j)) continue; ub.add(i); uo.add(j); used.push([i, j]); }
+    if (used.length < minMatches) break; const fit = fitSimilarity(used.map(([i, j]) => [other[j].px, other[j].py, base[i].px, base[i].py])); if (!fit) break; sim = fit;
+  }
+  if (used.length < minMatches) return { ok: false, reason: `only ${used.length} matching levels after refinement`, common };
+  const [a, b] = sim.m, [e, f] = sim.t; const res = used.map(([i, j]) => Math.hypot(a * other[j].px - b * other[j].py + e - base[i].px, b * other[j].px + a * other[j].py + f - base[i].py));
+  return { ok: true, m: sim.m, t: sim.t, scale: Math.hypot(a, b), rotationDeg: Math.atan2(b, a) * 180 / Math.PI, matches: used.length, common, rmsPt: Math.sqrt(res.reduce((s, r) => s + r * r, 0) / res.length), matched: used };
+}
 /** Plain scaled transform when no grid: world = (page pt) * mPerPt, origin at page (0,0). */
 export function scaledTransform(mPerPt) { return { mPerPt, toWorld: (x, y) => ({ X: x * mPerPt, Y: y * mPerPt }), fromWorld: (X, Y) => ({ x: X / mPerPt, y: Y / mPerPt }) }; }
 

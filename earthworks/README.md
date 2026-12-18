@@ -37,11 +37,21 @@ shared with the tests. No drawing leaves the machine.
    ones that are not the ground to measure. In exclude mode, click any dot that is not ground (kerb
    top, wall top, tree height, cover level you do not want). In add mode, click a point and type a
    level for scanned or hand-written values. Labels can be hidden on dense sheets.
-4. **Draw the zones.** Click the corners of each excavation area on the topo sheet; use several
-   zones for stepped formation levels. Each zone needs one final excavation level: type it, pick it
+4. **Lay the plan over the survey.** Load the architect's or engineer's plan as the design sheet and
+   press *Overlay on base*. A plan usually carries the survey as an xref, so the same spot levels sit
+   on the same ground on both sheets: the tool pairs levels of equal value, finds the one shift,
+   turn and scale that lines most of them up, and draws the plan in magenta over the survey with a
+   see-through slider. It reports how many levels agree, the plan's scale against the base and
+   against its own title block, the turn, and the fit in metres. Unrelated sheets are refused
+   rather than forced. A plan without the survey is placed with *Align by 2 points*: two points on
+   the plan, then the same two on the base. Once it is placed, the levels list separates the
+   labelled levels, the plan's own bare levels (often written `+14.80`) and the survey levels it
+   carries, which are folded away.
+5. **Draw the zones.** Click the corners of each excavation area on the topo sheet, over the plan's
+   footprint when it is laid on; use several zones for stepped formation levels. Each zone needs one final excavation level: type it, pick it
    from the list of levels found on the design sheet, pick it off the sheet itself, or derive it from
    a slab level less slab, blinding and hardcore thicknesses. The note field records where it came from.
-5. **Choose the method and compute.** Surface: proximity (the mean of the nearest K levels within a
+6. **Choose the method and compute.** Surface: proximity (the mean of the nearest K levels within a
    radius, the QS's own method), inverse-distance weighting, or a triangulated surface. Cell 0.5 to
    5 m; cell level from the mean of four corners or the centre; depth bands as DR Capture
    (1.5 / 3 / 6 m), as the contract (2 / 4 / 6 m) or custom; optional batter allowance shown
@@ -153,14 +163,17 @@ platforms, boundary and rules later; the last state is also kept in the browser 
 ## Verified on synthetic sheets
 
 `make_sample_topo.py` writes an A3 1:500 topo sheet with 247 spot levels on a known analytic
-surface, an E/N grid, decoy numbers and a design sheet with formation levels and notes; the truth
-file holds exact cut volumes and bands. `make_sample_platforms.py` writes an A1 1:1000 ERSS-style
+surface, an E/N grid, decoy numbers and a design sheet at 1:600, turned 12 degrees, with formation
+levels, notes and seven in ten of the survey levels in grey as an xref; the truth file holds exact
+cut volumes and bands and the exact design-to-survey transform. `make_sample_platforms.py` writes an A1 1:1000 ERSS-style
 layout plan (contractor boundary, a sheetpiled pre-cut at +4.00 over a +5.50 platform, platforms at
 -12, -18 and -6, a sump at -21.6, a graded ramp, berm and top-of-slope outlines, section marks,
 boreholes, gradients, dimensions, a title block with `Scale- 1:1000`) and a truth file computed
 independently in numpy on a 0.25 m grid. `npm test` (Node 22, `pdfjs-dist` pinned to 4.10.38)
 checks: every spot level found and placed on its marker with no decoy leaking; SHX comments read on a synthetic stroked sheet (angles including upside down, markers at either end, a label with none, another colour's dashes through a label, a reviewer's circle that is not text) and a turned grid fitted exactly with a stray coordinate dropped; the sample plan's toe-line pen yielding exactly its platforms and the boundary pen its boundary; grid georeference
-within 0.5 percent; zone volumes within 2 percent of truth for all three surface methods; every datum
+within 0.5 percent; a plan laid over the survey on its shared levels (scale within 0.2 percent, turn
+within 0.1 degree, also on a flat site, with unrelated sheets and sheets sharing too few levels refused,
+and the sample design sheet placed on its exact transform); zone volumes within 2 percent of truth for all three surface methods; every datum
 label on the platform plan read with its sign where it is written; a single battered rectangle
 within 0.4 percent of the closed-form mitred-offset volume; and the whole sample plan within
 0.5 percent of the numpy truth in total, per platform and per stage. A synthetic DXF (`make_sample_dxf.py`, ezdxf) with TEXT, MTEXT and block labels checks the layer-to-platform step exactly. The browser smoke tests repeat all of it through the interface.
@@ -179,6 +192,9 @@ within 0.4 percent of the closed-form mitred-offset volume; and the whole sample
   text runs; the association uses the nearest marker within 14 pt and falls back to the label
   position, so check the dots on a new surveyor's template the first time. SHX labels with no `+`
   of their own (an older survey shown in grey, say) sit at the start of their text.
+- The overlay finds its place from levels both sheets carry. A plan that shows no survey, or only a
+  handful of its levels, needs the two-point alignment; the drawn plan is then only as good as the
+  four clicks.
 - A coordinate grid is read from its labels; a stray coordinate (a boundary table) is dropped, but a
   sheet whose labels fit no one grid falls back to the title block scale.
 - The existing-ground estimate from spot levels is only as good as their density; the tool reports
